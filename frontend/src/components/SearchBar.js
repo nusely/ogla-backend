@@ -1,6 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import { FiSearch, FiFilter, FiX } from 'react-icons/fi';
+import { FiSearch, FiX } from 'react-icons/fi';
 
 const SearchBar = ({ onSearch }) => {
   const [searchTerm, setSearchTerm] = useState('');

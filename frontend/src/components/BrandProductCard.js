@@ -4,14 +4,12 @@ import { FiShoppingBag, FiPlus, FiCheck } from 'react-icons/fi';
 import { useProducts } from '../hooks/useProducts';
 import { useRequestBasket } from '../contexts/RequestBasketContext';
 import { getProductImage } from '../utils/imageUtils';
-import { useAuth } from '../contexts/AuthContext';
 
 const BrandProductCard = ({ product, brandColors }) => {
   const { getBrandBySlug } = useProducts();
   const brand = getBrandBySlug(product.brandId);
   const { addToRequest, isInRequest, getItemQuantity } = useRequestBasket();
   const [isAddingToRequest, setIsAddingToRequest] = useState(false);
-  const { user } = useAuth();
 
   const formatPrice = (price) => {
     return new Intl.NumberFormat('en-GH', {

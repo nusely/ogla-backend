@@ -1,54 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { PlusIcon, MagnifyingGlassIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
-import '../../styles/quill-custom.css';
+import { Editor } from '@tinymce/tinymce-react';
 import api from '../../services/api';
+import { formatDate } from '../../utils/dateUtils';
 
-// Client-side content sanitization function
-const sanitizeContent = (content) => {
-  if (!content) return content;
-  
-  let sanitized = content;
-  
-  // Remove data attributes and unwanted attributes
-  sanitized = sanitized.replace(/data-[^=]+="[^"]*"/g, '');
-  sanitized = sanitized.replace(/class="[^"]*"/g, '');
-  sanitized = sanitized.replace(/style="[^"]*"/g, '');
-  sanitized = sanitized.replace(/id="[^"]*"/g, '');
-  
-  // Remove empty paragraphs and elements
-  sanitized = sanitized.replace(/<p[^>]*>\s*<\/p>/g, '');
-  sanitized = sanitized.replace(/<p[^>]*>\s*<br\s*\/?>\s*<\/p>/g, '');
-  sanitized = sanitized.replace(/<p[^>]*>\s*&nbsp;\s*<\/p>/g, '');
-  
-  // Remove excessive whitespace
-  sanitized = sanitized.replace(/\s+/g, ' ');
-  sanitized = sanitized.trim();
-  
-  return sanitized;
-};
-
-// Convert HTML to plain text function
-const htmlToPlainText = (html) => {
-  if (!html) return html;
-  
-  // Create a temporary div to parse HTML
-  const tempDiv = document.createElement('div');
-  tempDiv.innerHTML = html;
-  
-  // Get text content and clean it up
-  let text = tempDiv.textContent || tempDiv.innerText || '';
-  
-  // Clean up whitespace
-  text = text.replace(/\s+/g, ' ');
-  text = text.trim();
-  
-  // Add paragraph breaks for readability
-  text = text.replace(/\n\s*\n/g, '\n\n');
-  
-  return text;
-};
+// TinyMCE handles content sanitization automatically
 
 const Stories = () => {
   const [stories, setStories] = useState([]);
@@ -71,7 +27,6 @@ const Stories = () => {
     isActive: true
   });
   const [showPreview, setShowPreview] = useState(false);
-  const [convertToPlainText, setConvertToPlainText] = useState(false);
 
   const fetchStories = async () => {
     try {
@@ -178,29 +133,10 @@ const Stories = () => {
     setSubmitting(true);
     
     try {
-      // Client-side content sanitization before sending to backend
-      let finalContent = formData.content.trim();
-      
-      if (convertToPlainText) {
-        // Convert HTML to plain text
-        finalContent = htmlToPlainText(finalContent);
-        console.log('📝 Converting to plain text:', {
-          original: formData.content.substring(0, 100) + '...',
-          plainText: finalContent.substring(0, 100) + '...'
-        });
-      } else {
-        // Sanitize HTML content
-        finalContent = sanitizeContent(finalContent);
-        console.log('🧹 Client-side sanitization:', {
-          original: formData.content.substring(0, 100) + '...',
-          sanitized: finalContent.substring(0, 100) + '...'
-        });
-      }
-      
       const submitData = new FormData();
       submitData.append('title', formData.title.trim());
       submitData.append('excerpt', formData.excerpt.trim() || '');
-      submitData.append('content', finalContent);
+      submitData.append('content', formData.content.trim());
       submitData.append('isFeatured', formData.isFeatured);
       submitData.append('isActive', formData.isActive);
       if (formData.removeImage) submitData.append('removeImage', '1');
@@ -309,7 +245,6 @@ const Stories = () => {
       isActive: true
     });
     setShowPreview(false);
-    setConvertToPlainText(false);
   };
 
   const openEditModal = (story) => {
@@ -326,7 +261,6 @@ const Stories = () => {
     });
     setShowEditModal(true);
     setShowPreview(false);
-    setConvertToPlainText(false);
   };
 
   const openDeleteModal = (story) => {
@@ -350,13 +284,7 @@ const Stories = () => {
     setShowAddModal(true);
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
+  // formatDate is now imported from utils/dateUtils
 
   return (
     <div className="space-y-6">
@@ -561,7 +489,7 @@ const Stories = () => {
                       <div className="relative inline-block">
                         <img
                           src={formData.imagePreview}
-                          alt="Image preview"
+                          alt="Story preview"
                           className="h-32 w-40 object-cover rounded-lg border"
                         />
                         <button
@@ -592,127 +520,77 @@ const Stories = () => {
               <div>
                 <label className="block text-sm font-medium text-gray-700">Content *</label>
                 
-                {/* React Quill Rich Text Editor */}
+                {/* TinyMCE Rich Text Editor */}
                 <div className="mt-1">
-                  <ReactQuill
+                  <Editor
+                    apiKey="w76n38i03crugrfwkircujxuf7qdpeglvlli6kkvduibds4g"
                     value={formData.content}
-                    onChange={(content) => {
-                      // Real-time sanitization as user types
-                      const sanitized = sanitizeContent(content);
-                      setFormData({...formData, content: sanitized});
+                    onEditorChange={(content) => {
+                      setFormData({...formData, content: content});
                     }}
-                    placeholder="Write your story content here..."
-                    modules={{
-                      toolbar: [
-                        [{ 'header': [1, 2, 3, false] }],
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-                        [{ 'color': [] }, { 'background': [] }],
-                        [{ 'align': [] }],
-                        ['link', 'blockquote'],
-                        ['clean']
+                    init={{
+                      height: 500,
+                      menubar: true,
+                      plugins: [
+                        // Core editing features
+                        'anchor', 'autolink', 'charmap', 'codesample', 'emoticons', 'link', 'lists', 'media', 'searchreplace', 'table', 'visualblocks', 'wordcount',
+                        // Premium features (available until Sep 15, 2025)
+                        'checklist', 'mediaembed', 'casechange', 'formatpainter', 'pageembed', 'a11ychecker', 'tinymcespellchecker', 'permanentpen', 'powerpaste', 'advtable', 'advcode', 'advtemplate', 'ai', 'uploadcare', 'mentions', 'tinycomments', 'tableofcontents', 'footnotes', 'mergetags', 'autocorrect', 'typography', 'inlinecss', 'markdown','importword', 'exportword', 'exportpdf'
                       ],
-                      clipboard: {
-                        matchVisual: false,
-                      }
+                      toolbar: 'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough | link media table mergetags | addcomment showcomments | spellcheckdialog a11ycheck typography uploadcare | align lineheight | checklist numlist bullist indent outdent | emoticons charmap | removeformat | help',
+                      content_style: 'body { font-family:Helvetica,Arial,sans-serif; font-size:16px; line-height:1.6; }',
+                      placeholder: 'Write your story content here...',
+                      tinycomments_mode: 'embedded',
+                      tinycomments_author: 'Admin User',
+                      mergetags_list: [
+                        { value: 'First.Name', title: 'First Name' },
+                        { value: 'Email', title: 'Email' },
+                        { value: 'Company.Name', title: 'Company Name' },
+                        { value: 'Product.Name', title: 'Product Name' }
+                      ],
+                      ai_request: (request, respondWith) => respondWith.string(() => Promise.reject('AI Assistant not configured')),
+                      uploadcare_public_key: '44a3e7133d4777482bf6',
+                      // Enhanced table options
+                      table_toolbar: 'tableprops tabledelete | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol',
+                      // Better image handling
+                      image_upload_handler: (blobInfo, success, failure) => {
+                        // You can implement custom image upload here if needed
+                        success('data:' + blobInfo.blob().type + ';base64,' + blobInfo.base64());
+                      },
+                      // Accessibility improvements
+                      a11y_advanced_options: true,
+                      // Better typography
+                      typography_default_lang: 'en',
+                      typography_endashes: true,
+                      typography_hanging_punctuation: true,
+                      typography_smart_quotes: true,
+                      typography_smart_spacing: true,
+                      typography_smart_ellipses: true
                     }}
-                    formats={[
-                      'header',
-                      'bold', 'italic', 'underline', 'strike',
-                      'list', 'bullet',
-                      'color', 'background',
-                      'align',
-                      'link', 'blockquote'
-                    ]}
-                    style={{ height: '300px' }}
-                    className="border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
                 </div>
                 
-                {/* Character count, word count, and preview toggle */}
-                <div className="mt-2 flex justify-between items-center">
-                  <div className="text-xs text-gray-500 flex space-x-4">
-                    <span>
-                      Characters: {formData.content.replace(/<[^>]*>/g, '').length}
-                    </span>
-                    <span>
-                      Words: {formData.content.replace(/<[^>]*>/g, '').trim().split(/\s+/).filter(Boolean).length}
-                    </span>
-                  </div>
-                  <div className="flex space-x-2">
-                    <label className="flex items-center space-x-1 text-xs text-gray-600">
-                      <input
-                        type="checkbox"
-                        checked={convertToPlainText}
-                        onChange={(e) => setConvertToPlainText(e.target.checked)}
-                        className="w-3 h-3 text-blue-600"
-                      />
-                      <span>Convert to Plain Text</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        const cleaned = sanitizeContent(formData.content);
-                        setFormData({...formData, content: cleaned});
-                        // Show a brief success message
-                        const button = event.target;
-                        const originalText = button.textContent;
-                        button.textContent = 'Cleaned!';
-                        button.className = 'text-xs text-green-800 font-medium';
-                        setTimeout(() => {
-                          button.textContent = originalText;
-                          button.className = 'text-xs text-green-600 hover:text-green-800 underline';
-                        }, 1000);
-                      }}
-                      className="text-xs text-green-600 hover:text-green-800 underline"
-                      title="Clean up HTML content"
-                    >
-                      Clean Content
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowPreview(!showPreview)}
-                      className="text-xs text-blue-600 hover:text-blue-800 underline"
-                    >
-                      {showPreview ? 'Hide Preview' : 'Show Preview'}
-                    </button>
-                  </div>
+                {/* Content Preview Toggle */}
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowPreview(!showPreview)}
+                    className="text-xs text-blue-600 hover:text-blue-800 underline"
+                  >
+                    {showPreview ? 'Hide Preview' : 'Show Preview'}
+                  </button>
                 </div>
                 
                 {/* Content Preview */}
                 {showPreview && (
                   <div className="mt-3 p-4 bg-gray-50 border border-gray-200 rounded-lg">
                     <h4 className="text-sm font-medium text-gray-700 mb-2">
-                      Content Preview ({convertToPlainText ? 'Plain Text' : 'HTML'}):
+                      Content Preview:
                     </h4>
-                    {convertToPlainText ? (
-                      <div className="whitespace-pre-wrap text-sm text-gray-800">
-                        {htmlToPlainText(formData.content)}
-                      </div>
-                    ) : (
-                      <div 
-                        className="prose prose-sm max-w-none"
-                        dangerouslySetInnerHTML={{ __html: formData.content }}
-                      />
-                    )}
-                    
-                    {/* Content Statistics */}
-                    <div className="mt-3 pt-3 border-t border-gray-200 text-xs text-gray-600">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <strong>HTML Tags:</strong> {(formData.content.match(/<[^>]*>/g) || []).length}
-                        </div>
-                        <div>
-                          <strong>Data Attributes:</strong> {(formData.content.match(/data-[^=]+="[^"]*"/g) || []).length}
-                        </div>
-                        <div>
-                          <strong>Empty Elements:</strong> {(formData.content.match(/<[^>]*>\s*<\/[^>]*>/g) || []).length}
-                        </div>
-                        <div>
-                          <strong>Non-breaking Spaces:</strong> {(formData.content.match(/&nbsp;/g) || []).length}
-                        </div>
-                      </div>
-                    </div>
+                    <div 
+                      className="prose prose-sm max-w-none"
+                      dangerouslySetInnerHTML={{ __html: formData.content }}
+                    />
                   </div>
                 )}
               </div>

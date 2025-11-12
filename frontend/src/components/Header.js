@@ -20,20 +20,20 @@ const Header = () => {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <header className="bg-white shadow-md w-full fixed top-0 left-0 right-0 z-50">
-      <div className="container">
-        <div className="flex items-center justify-between h-16">
+    <header className="bg-white/95 backdrop-blur-xl shadow-lg w-full sticky top-0 z-50 border-b border-gray-100">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10">
+        <div className="flex items-center justify-between h-16 md:h-20">
           {/* Logo */}
-          <Link to="/" className="flex items-center space-x-2">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center">
+          <Link to="/" className="flex items-center space-x-2 group transition-transform duration-300 hover:scale-105">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center bg-gradient-to-br from-golden-500 to-golden-600 shadow-md group-hover:shadow-lg transition-shadow duration-300">
               <img 
                 src="https://res.cloudinary.com/dpznya3mz/image/upload/v1756651335/ogla/static/ogla_icon.webp/ogla_icon.png" 
                 alt="Ogla Icon" 
-                className="w-full h-full object-cover rounded-lg"
+                className="w-full h-full object-cover rounded-xl"
               />
             </div>
             <div className="block">
-              <h1 className="text-sm sm:text-lg lg:text-xl font-bold text-gray-900">Ogla Shea Butter</h1>
+              <h1 className="text-sm sm:text-lg lg:text-xl font-bold text-gray-900 group-hover:text-golden-600 transition-colors duration-300">Ogla Shea Butter</h1>
               <p className="text-xs text-gray-500">& General Trading</p>
             </div>
           </Link>
@@ -42,40 +42,49 @@ const Header = () => {
           <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8">
             <Link 
               to="/" 
-              className={`text-sm font-medium transition-colors ${
+              className={`text-sm font-medium transition-all duration-300 relative group ${
                 isActive('/') ? 'text-golden-600' : 'text-gray-700 hover:text-golden-600'
               }`}
             >
               Home
+              {isActive('/') && (
+                <span className="absolute bottom-0 left-0 w-full h-0.5 bg-golden-600 rounded-full"></span>
+              )}
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-golden-600 rounded-full group-hover:w-full transition-all duration-300"></span>
             </Link>
             
             <Link 
               to="/about" 
-              className={`text-sm font-medium transition-colors ${
+              className={`text-sm font-medium transition-all duration-300 relative group ${
                 isActive('/about') ? 'text-golden-600' : 'text-gray-700 hover:text-golden-600'
               }`}
             >
               About
+              {isActive('/about') && (
+                <span className="absolute bottom-0 left-0 w-full h-0.5 bg-golden-600 rounded-full"></span>
+              )}
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-golden-600 rounded-full group-hover:w-full transition-all duration-300"></span>
             </Link>
             
             {/* Brands Dropdown */}
             <div className="relative group">
-              <button className="text-sm font-medium text-gray-700 hover:text-golden-600 transition-colors">
+              <button className="text-sm font-medium text-gray-700 hover:text-golden-600 transition-all duration-300 relative">
                 Our Brands
+                <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-golden-600 rounded-full group-hover:w-full transition-all duration-300"></span>
               </button>
-              <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
-                <div className="p-4 space-y-3">
+              <div className="absolute top-full left-0 mt-2 w-64 bg-white/95 backdrop-blur-xl rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform group-hover:translate-y-0 translate-y-2">
+                <div className="p-4 space-y-2">
                   {Array.isArray(brands) && brands.map((brand) => (
                     <Link
                       key={brand._id || brand.id}
                       to={`/brand/${brand.slug}`}
-                      className="flex items-center space-x-3 p-2 rounded-md hover:bg-gray-50 transition-colors"
+                      className="flex items-center space-x-3 p-3 rounded-lg hover:bg-golden-50 transition-all duration-300 group/item"
                     >
                       <div 
-                        className="w-4 h-4 rounded-full"
+                        className="w-4 h-4 rounded-full shadow-sm group-hover/item:scale-125 transition-transform duration-300"
                         style={{ backgroundColor: brand.brandColors?.primary || '#000' }}
                       ></div>
-                      <span className="text-sm font-medium text-gray-700">{brand.name}</span>
+                      <span className="text-sm font-medium text-gray-700 group-hover/item:text-golden-600 transition-colors duration-300">{brand.name}</span>
                     </Link>
                   ))}
                 </div>
@@ -84,29 +93,41 @@ const Header = () => {
 
             <Link 
               to="/products" 
-              className={`text-sm font-medium transition-colors ${
+              className={`text-sm font-medium transition-all duration-300 relative group ${
                 isActive('/products') ? 'text-golden-600' : 'text-gray-700 hover:text-golden-600'
               }`}
             >
               Products
+              {isActive('/products') && (
+                <span className="absolute bottom-0 left-0 w-full h-0.5 bg-golden-600 rounded-full"></span>
+              )}
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-golden-600 rounded-full group-hover:w-full transition-all duration-300"></span>
             </Link>
             
             <Link 
               to="/stories" 
-              className={`text-sm font-medium transition-colors ${
+              className={`text-sm font-medium transition-all duration-300 relative group ${
                 isActive('/stories') ? 'text-golden-600' : 'text-gray-700 hover:text-golden-600'
               }`}
             >
               Stories
+              {isActive('/stories') && (
+                <span className="absolute bottom-0 left-0 w-full h-0.5 bg-golden-600 rounded-full"></span>
+              )}
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-golden-600 rounded-full group-hover:w-full transition-all duration-300"></span>
             </Link>
             
             <Link 
               to="/contact" 
-              className={`text-sm font-medium transition-colors ${
+              className={`text-sm font-medium transition-all duration-300 relative group ${
                 isActive('/contact') ? 'text-golden-600' : 'text-gray-700 hover:text-golden-600'
               }`}
             >
               Contact
+              {isActive('/contact') && (
+                <span className="absolute bottom-0 left-0 w-full h-0.5 bg-golden-600 rounded-full"></span>
+              )}
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-golden-600 rounded-full group-hover:w-full transition-all duration-300"></span>
             </Link>
           </nav>
 
@@ -114,7 +135,7 @@ const Header = () => {
           <div className="hidden lg:flex items-center space-x-3 xl:space-x-4">
             <button
               onClick={toggleSearch}
-              className="p-2 text-gray-600 hover:text-golden-600 transition-colors"
+              className="p-2 text-gray-600 hover:text-golden-600 transition-all duration-300 rounded-lg hover:bg-golden-50 hover:scale-110"
             >
               <FiSearch size={20} />
             </button>
@@ -123,11 +144,11 @@ const Header = () => {
             {(!user || (user.role !== 'admin' && user.role !== 'super_admin')) && (
               <button 
                 onClick={toggleRequestBasket}
-                className="p-2 text-gray-600 hover:text-golden-600 transition-colors relative"
+                className="p-2 text-gray-600 hover:text-golden-600 transition-all duration-300 rounded-lg hover:bg-golden-50 hover:scale-110 relative"
               >
                 <FiShoppingBag size={20} />
                 {totalItems > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-golden-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 bg-gradient-to-r from-golden-500 to-golden-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center shadow-lg animate-pulse">
                     {totalItems > 99 ? '99+' : totalItems}
                   </span>
                 )}
@@ -148,7 +169,7 @@ const Header = () => {
                 </button>
                 
                 {isUserMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 z-50 backdrop-blur-xl animate-fadeIn">
                     {(!user || (user.role !== 'admin' && user.role !== 'super_admin')) && (
                       <>
                         <Link
@@ -189,7 +210,7 @@ const Header = () => {
                 </Link>
                 <Link
                   to="/register"
-                  className="btn btn-primary text-sm px-4 py-2"
+                  className="btn btn-primary text-sm px-4 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg"
                 >
                   Sign Up
                 </Link>

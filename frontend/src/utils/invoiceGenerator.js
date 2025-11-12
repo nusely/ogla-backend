@@ -1,10 +1,6 @@
 // Proforma Invoice Generator Utility
 // Handles generation of Proforma Invoices with Ogla letterhead
 
-import jsPDF from "jspdf";
-
-
-
 // Note: This is now primarily handled by the backend
 // Frontend should use the invoice number returned from the API
 export const generateInvoiceNumber = () => {

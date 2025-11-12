@@ -11,11 +11,9 @@ import { generateBreadcrumbs, generateBrandSEO } from '../utils/seoUtils';
 import {
   // La Veeda sections
   BrandHeroSection,
-  ProductHighlightsSection,
   UltimateCollectionSection,
   BrandStorySection,
   IngredientPuritySection,
-  ProductGridSection,
   LaVeedaProductShowcase,
   
   // AfriSmocks sections
@@ -37,7 +35,7 @@ import {
 
 const BrandPage = () => {
   const { brandSlug } = useParams();
-  const { getBrandBySlug, getProductsByBrand, products } = useProducts();
+  const { getBrandBySlug, getProductsByBrand } = useProducts();
   const { scrollYProgress } = useScroll();
   const scaleTransform = useTransform(scrollYProgress, [0, 1], ['scale(1)', 'scale(1.1)']);
   

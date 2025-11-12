@@ -11,8 +11,8 @@ import {
 } from "react-icons/fi";
 import { useRequestBasket } from "../contexts/RequestBasketContext";
 import { useAuth } from "../contexts/AuthContext";
-import { generateProformaInvoice } from "../utils/invoiceGenerator";
 import api from "../services/api";
+import { generateProformaInvoice } from "../utils/invoiceGenerator";
 
 const RequestForm = () => {
   const navigate = useNavigate();
@@ -108,7 +108,8 @@ const RequestForm = () => {
     }
 
     // Phone validation
-    if (formData.phone && !/^[\+]?[0-9\s\-\(\)]{10,}$/.test(formData.phone)) {
+    // eslint-disable-next-line no-useless-escape
+    if (formData.phone && !/^[+]?[-\d\s()]{10,}$/.test(formData.phone)) {
       newErrors.phone = "Please enter a valid phone number";
     }
 
@@ -163,6 +164,23 @@ const RequestForm = () => {
         "Request submitted successfully, invoice number:",
         requestNumber
       );
+
+      if (process.env.NODE_ENV === "development") {
+        try {
+          await generateProformaInvoice(
+            {
+              invoiceNumber: requestNumber,
+              customer: submissionData,
+              items: requestItems,
+              totalAmount: totalAmount || 0,
+              submittedAt: new Date().toISOString(),
+            },
+            false
+          );
+        } catch (invoiceGenerationError) {
+          console.warn("Local invoice generation skipped:", invoiceGenerationError);
+        }
+      }
 
       // No frontend PDF generation. Backend handles PDF and email for all users.
       // Just navigate to confirmation page after successful request.

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiGrid, FiList, FiChevronDown, FiSearch } from 'react-icons/fi';
 import ProductCard from './ProductCard';
@@ -10,13 +10,19 @@ const SearchResults = ({
   filters, 
   onAddToRequest,
   viewMode = 'grid',
-  onViewModeChange 
+  onViewModeChange,
+  resetPagination = 0
 }) => {
   const { user } = useAuth();
   const [sortBy, setSortBy] = useState('name');
   const [sortOrder, setSortOrder] = useState('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const productsPerPage = 12;
+
+  // Reset pagination when resetPagination prop changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [resetPagination]);
 
   // Sort products
   const sortedProducts = [...products].sort((a, b) => {
@@ -56,16 +62,6 @@ const SearchResults = ({
   const startIndex = (currentPage - 1) * productsPerPage;
   const endIndex = startIndex + productsPerPage;
   const currentProducts = sortedProducts.slice(startIndex, endIndex);
-
-  const handleSortChange = (newSortBy) => {
-    if (sortBy === newSortBy) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortBy(newSortBy);
-      setSortOrder('asc');
-    }
-    setCurrentPage(1);
-  };
 
   const hasActiveFilters = filters.brand || filters.category || filters.priceRange?.min || filters.priceRange?.max;
 
@@ -216,7 +212,7 @@ const SearchResults = ({
                             currency: 'GHS'
                           }).format(product.pricing?.unitPrice || product.price || 0)}
                         </p>
-                        {(product.pricing?.bulkPricing && product.pricing.bulkPricing.length > 0) || product.bulkPricing && (
+                        {((product.pricing?.bulkPricing && product.pricing.bulkPricing.length > 0) || product.bulkPricing) && (
                           <p className="text-xs text-gray-500 mb-2">
                             Bulk pricing available
                           </p>
@@ -309,7 +305,7 @@ const SearchResults = ({
                           </div>
                           
                           {/* Bulk Pricing Info */}
-                          {(product.pricing?.bulkPricing && product.pricing.bulkPricing.length > 0) || product.bulkPricing && (
+                          {((product.pricing?.bulkPricing && product.pricing.bulkPricing.length > 0) || product.bulkPricing) && (
                             <p className="text-xs text-gray-600 mt-2 text-center">
                               Bulk pricing available
                             </p>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { motion } from 'framer-motion';
@@ -15,20 +15,9 @@ const VerifyEmail = () => {
 
   const token = searchParams.get('token');
 
-  useEffect(() => {
-    if (!token) {
-      setTokenValid(false);
-      setError('Invalid verification link. Please request a new verification email.');
-      setLoading(false);
-      return;
-    }
-
-    verifyEmail();
-  }, [token]);
-
-  const verifyEmail = async () => {
+  const verifyEmail = useCallback(async () => {
     try {
-      const response = await api.post('/auth/verify-email', { token });
+      await api.post('/auth/verify-email', { token });
       setVerified(true);
       
       // Redirect to login after 5 seconds
@@ -40,7 +29,18 @@ const VerifyEmail = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [navigate, token]);
+
+  useEffect(() => {
+    if (!token) {
+      setTokenValid(false);
+      setError('Invalid verification link. Please request a new verification email.');
+      setLoading(false);
+      return;
+    }
+
+    verifyEmail();
+  }, [token, verifyEmail]);
 
   const handleResendVerification = async () => {
     // This would need the user's email, so we'll redirect to login

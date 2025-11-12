@@ -15,6 +15,7 @@ const AdminCategories = lazy(() => import('./pages/Categories'));
 const AdminRequests = lazy(() => import('./pages/Requests'));
 const AdminReviews = lazy(() => import('./pages/Reviews'));
 const AdminUsers = lazy(() => import('./pages/Users'));
+const AdminClients = lazy(() => import('./pages/Clients'));
 const AdminProfile = lazy(() => import('./pages/Profile'));
 const AdminActivities = lazy(() => import('./pages/Activities'));
 const AdminBrandFeaturedProducts = lazy(() => import('./pages/BrandFeaturedProducts'));
@@ -168,6 +169,17 @@ const AdminRoutes = () => {
               <Suspense fallback={<AdminPageLoading />}>
                 <AdminPageWrapper>
                   <AdminUsers />
+                </AdminPageWrapper>
+              </Suspense>
+            } 
+          />
+          
+          <Route 
+            path="clients" 
+            element={
+              <Suspense fallback={<AdminPageLoading />}>
+                <AdminPageWrapper>
+                  <AdminClients />
                 </AdminPageWrapper>
               </Suspense>
             } 

@@ -12,6 +12,7 @@ import {
 } from "react-icons/fi";
 import { useAuth } from "../contexts/AuthContext";
 import api from "../services/api";
+import { formatDate } from "../utils/dateUtils";
 import invoiceGenerator from "../utils/invoiceGenerator";
 
 const MyRequests = () => {
@@ -99,15 +100,7 @@ const MyRequests = () => {
     }).format(price);
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString("en-GH", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
+  // formatDate is now imported from utils/dateUtils
 
   const handleViewDetails = (request) => {
     setSelectedRequest(request);

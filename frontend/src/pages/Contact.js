@@ -315,22 +315,17 @@ const Contact = () => {
                   <FiMapPin className="text-golden-500 text-xl" />
                   <h3 className="text-2xl font-bold text-gray-900">Accra Office</h3>
                 </div>
-                <div className="space-y-3 mb-6">
+                <div className="space-y-3">
                   <p className="text-gray-600">
                     <strong>Address:</strong><br />
                     Madina Estates<br />
                     Accra, Ghana
                   </p>
-                  <p className="text-gray-600 text-sm italic">
-                    Map coordinates to be added
+                  <p className="text-gray-600">
+                    <strong>Contact:</strong><br />
+                    +233 54 152 8841<br />
+                    oglatrade@gmail.com
                   </p>
-                </div>
-              </div>
-              <div className="h-64 bg-gray-200 flex items-center justify-center">
-                <div className="text-center text-gray-500">
-                  <FiMapPin className="text-4xl mx-auto mb-2" />
-                  <p>Map coming soon</p>
-                  <p className="text-sm">Madina Estates, Accra</p>
                 </div>
               </div>
             </div>

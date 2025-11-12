@@ -5,13 +5,11 @@ import { FiShoppingBag, FiPlus, FiCheck } from 'react-icons/fi';
 import { useRequestBasket } from '../contexts/RequestBasketContext';
 import LazyImage from './LazyImage';
 import { getProductImage } from '../utils/imageUtils';
-import { useAuth } from '../contexts/AuthContext';
 import { trackAddToRequest } from '../utils/analytics';
 
 const ProductCard = ({ product, className = '' }) => {
   const { addToRequest, isInRequest, getItemQuantity } = useRequestBasket();
   const [isAddingToRequest, setIsAddingToRequest] = useState(false);
-  const { user } = useAuth();
 
   const handleAddToRequest = async (e) => {
     e.preventDefault();
@@ -56,46 +54,48 @@ const ProductCard = ({ product, className = '' }) => {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -5 }}
-      className={`group bg-white rounded-lg shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden h-full flex flex-col ${className}`}
+      whileHover={{ y: -8, scale: 1.02 }}
+      className={`group bg-white rounded-xl shadow-lg hover:shadow-2xl transition-all duration-500 overflow-hidden h-full flex flex-col border border-gray-100 hover:border-golden-200 ${className}`}
     >
       {/* Product Image */}
-      <div className="relative overflow-hidden aspect-square">
+      <div className="relative overflow-hidden aspect-square bg-gradient-to-br from-gray-50 to-gray-100">
         <LazyImage
           src={getProductImage(product)}
           alt={product.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
           placeholder="https://res.cloudinary.com/dpznya3mz/image/upload/v1756651328/ogla/static/laveedaimageplaceholder.png/laveedaimageplaceholder.png"
         />
         
+        {/* Gradient Overlay */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+        
         {/* Featured Badge */}
         {product.featured && (
-          <div className="absolute top-2 left-2 sm:top-3 sm:left-3">
-            <span className="bg-green-600 text-white text-xs font-semibold px-2 py-1 rounded-full">
-              Featured
+          <div className="absolute top-3 left-3 z-10">
+            <span className="bg-gradient-to-r from-green-500 to-green-600 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg animate-pulse-glow">
+              ⭐ Featured
             </span>
           </div>
         )}
         
         {/* Quick Actions */}
-        <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-300 flex items-center justify-center">
-          <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex space-x-2">
+        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all duration-500 flex items-center justify-center">
+          <div className="opacity-0 group-hover:opacity-100 transition-all duration-500 transform translate-y-4 group-hover:translate-y-0 flex space-x-3">
             <button 
               onClick={handleAddToRequest}
               disabled={isAddingToRequest}
-              className={`p-2 rounded-full shadow-lg transition-colors ${
+              className={`p-3 rounded-full shadow-2xl transition-all duration-300 transform hover:scale-110 ${
                 isProductInRequest 
-                  ? 'text-white' 
-                  : 'bg-white hover:bg-gray-50 text-gray-600'
+                  ? 'bg-gradient-to-r from-golden-600 to-golden-700 text-white' 
+                  : 'bg-white hover:bg-golden-50 text-gray-700'
               }`}
-              style={isProductInRequest ? { backgroundColor: '#8B6914' } : {}}
             >
               {isAddingToRequest ? (
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                <div className="animate-spin rounded-full h-5 w-5 border-2 border-current border-t-transparent"></div>
               ) : isProductInRequest ? (
-                <FiCheck size={16} />
+                <FiCheck size={20} />
               ) : (
-                <FiShoppingBag size={16} />
+                <FiShoppingBag size={20} />
               )}
             </button>
           </div>
@@ -129,7 +129,7 @@ const ProductCard = ({ product, className = '' }) => {
             <span className="text-lg sm:text-lg font-bold text-gray-900">
               {formatPrice(getProductPrice(product))}
             </span>
-            {(product.pricing?.bulkPricing && product.pricing.bulkPricing.length > 0) || product.bulkPricing && (
+            {((product.pricing?.bulkPricing && product.pricing.bulkPricing.length > 0) || product.bulkPricing) && (
               <p className="text-sm text-gray-500">
                 Bulk pricing available
               </p>
@@ -165,32 +165,31 @@ const ProductCard = ({ product, className = '' }) => {
           <button
             onClick={handleAddToRequest}
             disabled={isAddingToRequest}
-            className="w-full btn text-center text-sm sm:text-sm py-1.5 sm:py-2 text-white transition-all duration-200"
-            style={{ 
-              backgroundColor: isProductInRequest ? '#8B6914' : '#b5a033' // deep ogla gold : golden-600
-            }}
+            className={`w-full btn text-center text-sm sm:text-sm py-2.5 sm:py-3 text-white transition-all duration-300 rounded-lg font-semibold shadow-md hover:shadow-lg transform hover:-translate-y-0.5 ${
+              isProductInRequest ? 'bg-gradient-to-r from-golden-700 to-golden-800' : 'bg-gradient-to-r from-golden-500 to-golden-600'
+            }`}
           >
             {isAddingToRequest ? (
               <div className="flex items-center justify-center">
-                <div className="animate-spin rounded-full h-3 w-3 sm:h-4 sm:w-4 border-b-2 border-white mr-1 sm:mr-2"></div>
-                <span className="text-xs sm:text-sm">Adding...</span>
+                <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></div>
+                <span className="text-sm">Adding...</span>
               </div>
             ) : isProductInRequest ? (
               <div className="flex items-center justify-center">
-                <FiCheck className="mr-1 sm:mr-2 w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="text-xs sm:text-sm">In Request ({requestQuantity})</span>
+                <FiCheck className="mr-2 w-4 h-4" />
+                <span className="text-sm">In Request ({requestQuantity})</span>
               </div>
             ) : (
               <div className="flex items-center justify-center">
-                <FiPlus className="mr-1 sm:mr-2 w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="text-xs sm:text-sm">Add to Request</span>
+                <FiPlus className="mr-2 w-4 h-4" />
+                <span className="text-sm">Add to Request</span>
               </div>
             )}
           </button>
           
           <Link 
             to={`/product/${product.slug}`}
-            className="w-full btn text-center text-sm sm:text-sm py-1.5 sm:py-2 bg-transparent border-2 border-golden-600 text-golden-600 hover:text-white hover:bg-golden-600 transition-all duration-200"
+            className="w-full btn text-center text-sm sm:text-sm py-2.5 sm:py-3 bg-transparent border-2 border-golden-500 text-golden-600 hover:text-white hover:bg-gradient-to-r hover:from-golden-500 hover:to-golden-600 transition-all duration-300 rounded-lg font-semibold shadow-sm hover:shadow-md transform hover:-translate-y-0.5"
           >
             View Details
           </Link>

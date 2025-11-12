@@ -4,7 +4,6 @@ import {
   PlusIcon, 
   PencilIcon, 
   TrashIcon, 
-  EyeIcon,
   StarIcon,
   TagIcon,
   BuildingStorefrontIcon,
@@ -23,7 +22,6 @@ const BrandFeaturedProducts = () => {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [availableProducts, setAvailableProducts] = useState([]);
-  const [showProductSelector, setShowProductSelector] = useState(false);
 
   const [formData, setFormData] = useState({
     brandId: '',
@@ -70,9 +68,7 @@ const BrandFeaturedProducts = () => {
     if (!brandId) return;
     
     try {
-      console.log('Fetching products for brand ID:', brandId);
       const response = await api.get(`/brand-featured-products/available-products/${brandId}`);
-      console.log('Products response:', response.data);
       setAvailableProducts(response.data.data.products || []);
       setFilteredProducts(response.data.data.products || []);
     } catch (error) {
@@ -127,7 +123,6 @@ const BrandFeaturedProducts = () => {
       price: product.price || '',
       image: product.mainImage || ''
     }));
-    setShowProductSelector(false);
   };
 
   const handleSubmit = async () => {
@@ -234,11 +229,6 @@ const BrandFeaturedProducts = () => {
   const getBrandName = (brandId) => {
     const brand = brands.find(b => b.id === brandId);
     return brand ? brand.name : 'Unknown Brand';
-  };
-
-  const getBrandSlug = (brandId) => {
-    const brand = brands.find(b => b.id === brandId);
-    return brand ? brand.slug : '';
   };
 
   if (loading) {
@@ -423,7 +413,8 @@ const BrandFeaturedProducts = () => {
                   <select
                     value={formData.productId}
                     onChange={(e) => {
-                      const product = filteredProducts.find(p => p.id == e.target.value);
+                      const selectedId = e.target.value;
+                      const product = filteredProducts.find((p) => String(p.id) === selectedId);
                       if (product) {
                         handleProductSelect(product);
                       }

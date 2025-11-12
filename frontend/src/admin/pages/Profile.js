@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserCircleIcon, PencilIcon, CheckIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatDate } from '../../utils/dateUtils';
 import api from '../../services/api';
 
 const Profile = () => {
@@ -328,14 +329,14 @@ const Profile = () => {
           <div>
             <span className="font-medium text-gray-700">Member Since:</span>
             <span className="ml-2 text-gray-900">
-              {new Date(user.createdAt).toLocaleDateString()}
+              {formatDate(user.createdAt)}
             </span>
           </div>
           {user.lastLogin && (
             <div>
               <span className="font-medium text-gray-700">Last Login:</span>
               <span className="ml-2 text-gray-900">
-                {new Date(user.lastLogin).toLocaleDateString()}
+                {formatDate(user.lastLogin)}
               </span>
             </div>
           )}

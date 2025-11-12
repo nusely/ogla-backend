@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { FiArrowLeft, FiStar } from 'react-icons/fi';
+// eslint-disable-next-line no-unused-vars
+import { FiArrowLeft } from 'react-icons/fi';
 import TestimonialsOverlay from '../shared/TestimonialsOverlay';
 
 const AfriSmocksHeroSection = ({ 

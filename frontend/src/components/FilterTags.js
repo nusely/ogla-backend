@@ -10,7 +10,7 @@ const FilterTags = ({ filters, onRemoveFilter, onClearAll }) => {
   // Extract active filters from the filters object
   if (filters.brand) {
     // Find brand name from ID
-    const brand = brands.find(b => (b._id || b.id) == filters.brand);
+    const brand = brands.find(b => String(b._id || b.id) === String(filters.brand));
     const brandName = brand ? brand.name : `Brand ${filters.brand}`;
     activeFilters.push({ type: 'brand', label: brandName, value: filters.brand });
   }

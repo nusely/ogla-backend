@@ -52,7 +52,7 @@ const AdminLayout = () => {
       
       {/* Main Content */}
       <div className={`admin-content transition-all duration-300 ease-in-out ${
-        !isMobile && sidebarOpen ? 'lg:ml-64' : 'lg:ml-0'
+        isMobile ? 'ml-0' : 'lg:ml-64'
       }`}>
         {/* Header */}
         <AdminHeader 

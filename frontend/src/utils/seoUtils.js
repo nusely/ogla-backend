@@ -1,8 +1,6 @@
 // SEO utility functions for generating page-specific SEO data
 
 export const generateProductSEO = (product) => {
-  const baseUrl = process.env.REACT_APP_BASE_URL || 'https://oglasheabutter.com';
-  
   return {
     title: `${product.name} - Premium ${product.brandName || 'African'} Product`,
     description: product.shortDescription || product.description || `Discover ${product.name}, a premium quality product from ${product.brandName || 'our collection'}. Natural, authentic, and sustainably sourced.`,
@@ -64,8 +62,6 @@ export const generateBrandSEO = (brand) => {
 };
 
 export const generateStorySEO = (story) => {
-  const baseUrl = process.env.REACT_APP_BASE_URL || 'https://oglasheabutter.com';
-  
   return {
     title: `${story.title} - Our Story`,
     description: story.excerpt || story.content?.substring(0, 160) || `Read about ${story.title} and discover our commitment to quality and community.`,
@@ -102,8 +98,6 @@ export const generateStorySEO = (story) => {
 };
 
 export const generatePageSEO = (pageData) => {
-  const baseUrl = process.env.REACT_APP_BASE_URL || 'https://oglasheabutter.com';
-  
   return {
     title: pageData.title,
     description: pageData.description,
@@ -117,7 +111,6 @@ export const generatePageSEO = (pageData) => {
 
 // Generate breadcrumb data for structured data
 export const generateBreadcrumbs = (pathname, pageTitle) => {
-  const baseUrl = process.env.REACT_APP_BASE_URL || 'https://oglasheabutter.com';
   const pathSegments = pathname.split('/').filter(segment => segment);
   
   const breadcrumbs = [

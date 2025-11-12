@@ -6,7 +6,11 @@ import BrandProductCard from '../../components/BrandProductCard';
 
 const AfriSmocksProductShowcase = ({ products, brandColors }) => {
   // Filter AfriSmocks products (brandId: 2)
-  const afriSmocksProducts = products.filter(product => product.brandId == 2);
+  // eslint-disable-next-line eqeqeq
+  const afriSmocksProducts = products.filter(product => {
+    const brandId = product.brandId ?? product.brand_id;
+    return String(brandId) === '2';
+  });
 
   if (afriSmocksProducts.length === 0) {
     return null;

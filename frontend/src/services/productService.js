@@ -1,9 +1,126 @@
 import api from './api';
+import { hasSupabase, supabaseClient } from './supabaseClient';
 
-// Product API calls
-export const productService = {
-  // Get all products with optional filters
-  getProducts: async (filters = {}) => {
+const useLegacyApi = process.env.REACT_APP_USE_LEGACY_API === 'true';
+
+const normalizeBrand = (brand) => {
+  if (!brand) return null;
+
+  const brandColors =
+    brand.brandColors ||
+    brand.brand_colors ||
+    (brand.primary_color && {
+      primary: brand.primary_color,
+      secondary: brand.secondary_color,
+      accent: brand.accent_color
+    }) ||
+    null;
+
+  const normalized = {
+    ...brand,
+    _id: brand._id || brand.id || brand.slug,
+    id: brand.id || brand._id,
+    brandColors
+  };
+
+  normalized.slug =
+    brand.slug ||
+    (brand.name ? brand.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : undefined);
+
+  return normalized;
+};
+
+const normalizeProduct = (product) => {
+  if (!product) return null;
+
+  const pricing =
+    product.pricing ||
+    product.price ||
+    product.base_price ||
+    (product.base_price && {
+      unitPrice: product.base_price
+    }) ||
+    null;
+
+  const normalized = {
+    ...product,
+    _id: product._id || product.id || product.slug,
+    id: product.id || product._id,
+    brandId: product.brandId || product.brand_id,
+    categoryId: product.categoryId || product.category_id,
+    pricing: typeof pricing === 'number' ? { unitPrice: pricing } : pricing,
+    images: product.images || product.image_urls || product.gallery || []
+  };
+
+  normalized.isFeatured =
+    product.isFeatured !== undefined ? product.isFeatured : Boolean(product.is_featured);
+
+  return normalized;
+};
+
+const extractData = (response, key) => {
+  if (!response) return [];
+
+  if (Array.isArray(response?.data)) {
+    return response.data;
+  }
+
+  if (response?.data?.data?.[key]) {
+    return response.data.data[key];
+  }
+
+  if (response?.data?.[key]) {
+    return response.data[key];
+  }
+
+  return response?.data || [];
+};
+
+const fetchBrandsFromSupabase = async () => {
+  if (!hasSupabase || !supabaseClient) return null;
+
+  const { data, error } = await supabaseClient.from('brands').select('*').order('created_at', {
+    ascending: true
+  });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data.map(normalizeBrand).filter(Boolean) : [];
+};
+
+const fetchProductsFromSupabase = async (filters = {}) => {
+  if (!hasSupabase || !supabaseClient) return null;
+
+  let query = supabaseClient.from('products').select('*');
+
+  if (filters.brandId) {
+    query = query.eq('brand_id', filters.brandId);
+  }
+
+  if (filters.categoryId) {
+    query = query.eq('category_id', filters.categoryId);
+  }
+
+  if (filters.featured) {
+    query = query.eq('is_featured', true);
+  }
+
+  if (filters.search) {
+    query = query.ilike('name', `%${filters.search}%`);
+  }
+
+  const { data, error } = await query.order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data.map(normalizeProduct).filter(Boolean) : [];
+};
+
+const fetchBrandsFromApi = async () => {
+  const response = await api.get('/brands');
+  const data = extractData(response, 'brands');
+  return Array.isArray(data) ? data.map(normalizeBrand).filter(Boolean) : [];
+};
+
+const fetchProductsFromApi = async (filters = {}) => {
     const params = new URLSearchParams();
     
     if (filters.brandId) params.append('brandId', filters.brandId);
@@ -11,71 +128,68 @@ export const productService = {
     if (filters.search) params.append('search', filters.search);
     if (filters.featured) params.append('featured', 'true');
     
-    return api.get(`/products?${params.toString()}`);
-  },
-
-  // Get a single product by slug
-  getProduct: async (slug) => {
-    return api.get(`/products/${slug}`);
-  },
-
-  // Get featured products
-  getFeaturedProducts: async () => {
-    return api.get('/products/featured');
-  },
-
-  // Get products by brand
-  getProductsByBrand: async (brandId, options = {}) => {
-    const params = new URLSearchParams();
-    if (options.featured) params.append('featured', 'true');
-    
-    return api.get(`/brands/${brandId}/products?${params.toString()}`);
-  },
-
-  // Search products
-  searchProducts: async (searchTerm, filters = {}) => {
-    const params = new URLSearchParams();
-    params.append('search', searchTerm);
-    
-    if (filters.brandId) params.append('brandId', filters.brandId);
-    if (filters.categoryId) params.append('categoryId', filters.categoryId);
-    
-    return api.get(`/products/search?${params.toString()}`);
-  }
+  const response = await api.get(`/products?${params.toString()}`);
+  const data = extractData(response, 'products');
+  return Array.isArray(data) ? data.map(normalizeProduct).filter(Boolean) : [];
 };
 
-// Brand API calls
-export const brandService = {
-  // Get all brands
-  getBrands: async () => {
-    return api.get('/brands');
-  },
-
-  // Get a single brand by slug
-  getBrand: async (slug) => {
-    return api.get(`/brands/${slug}`);
-  },
-
-  // Get brand with products
-  getBrandWithProducts: async (slug) => {
-    return api.get(`/brands/${slug}/products`);
+export const fetchBrands = async () => {
+  try {
+    const supabaseBrands = await fetchBrandsFromSupabase();
+    if (supabaseBrands && supabaseBrands.length) {
+      return supabaseBrands;
+    }
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn('Supabase brand fetch failed, falling back:', error.message);
   }
+
+  if (useLegacyApi) {
+    try {
+      const apiBrands = await fetchBrandsFromApi();
+      if (apiBrands && apiBrands.length) {
+        return apiBrands;
+      }
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn('Legacy API brand fetch failed, using mock data:', error.message);
+    }
+  }
+
+  return mockData.brands;
 };
 
-// Category API calls
-export const categoryService = {
-  // Get categories by brand
-  getCategoriesByBrand: async (brandId) => {
-    return api.get(`/brands/${brandId}/categories`);
-  },
-
-  // Get products by category
-  getProductsByCategory: async (categoryId) => {
-    return api.get(`/categories/${categoryId}/products`);
+export const fetchProducts = async (filters = {}) => {
+  try {
+    const supabaseProducts = await fetchProductsFromSupabase(filters);
+    if (supabaseProducts && supabaseProducts.length) {
+      return supabaseProducts;
+    }
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn('Supabase product fetch failed, falling back:', error.message);
   }
+
+  if (useLegacyApi) {
+    try {
+      const apiProducts = await fetchProductsFromApi(filters);
+      if (apiProducts && apiProducts.length) {
+        return apiProducts;
+  }
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn('Legacy API product fetch failed, using mock data:', error.message);
+    }
+  }
+
+  return mockData.products;
 };
 
-// Mock data for development (when backend is not ready)
+export const fetchFeaturedProducts = async () => {
+  const products = await fetchProducts();
+  return products.filter((product) => product.isFeatured);
+};
+
 export const mockData = {
   brands: [
     {

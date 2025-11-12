@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
+import api from '../services/api';
 
 // User structure (for reference)
 // const User = {
@@ -115,23 +116,11 @@ export const AuthProvider = ({ children }) => {
       const token = localStorage.getItem('ogla-token');
       if (token) {
         try {
-          // Verify token and get user data
-          const response = await fetch('http://192.168.0.123:5000/api/auth/profile', {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            if (data.success) {
-              dispatch({ type: AUTH_ACTIONS.LOAD_USER, payload: { user: data.data } });
-            } else {
-              // Token invalid, remove it
-              localStorage.removeItem('ogla-token');
-              dispatch({ type: AUTH_ACTIONS.LOAD_USER, payload: { user: null } });
-            }
+          // Verify token and get user data using api service
+          const response = await api.get('/auth/profile');
+          
+          if (response.data.success) {
+            dispatch({ type: AUTH_ACTIONS.LOAD_USER, payload: { user: response.data.data } });
           } else {
             // Token invalid, remove it
             localStorage.removeItem('ogla-token');
@@ -155,37 +144,25 @@ export const AuthProvider = ({ children }) => {
     dispatch({ type: AUTH_ACTIONS.LOGIN_START });
     
     try {
-      // Try real API call first
-      const response = await fetch('http://192.168.0.123:5000/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
+      // Use the configured api service
+      const response = await api.post('/auth/login', { email, password });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Login failed');
-      }
-
-      if (data.success) {
-        const user = data.data.user;
+      if (response.data.success) {
+        const user = response.data.data.user;
         // Store token in localStorage
-        localStorage.setItem('ogla-token', data.data.token);
+        localStorage.setItem('ogla-token', response.data.data.token);
         dispatch({ type: AUTH_ACTIONS.LOGIN_SUCCESS, payload: { user } });
         return { success: true, user };
       } else {
-        throw new Error(data.message || 'Login failed');
+        throw new Error(response.data.message || 'Login failed');
       }
-    } catch (apiError) {
-      // If API failed, show error
+    } catch (error) {
+      const errorMessage = error.response?.data?.message || error.message || 'Login failed. Please check if the backend server is running.';
       dispatch({ 
         type: AUTH_ACTIONS.LOGIN_FAILURE, 
-        payload: { error: apiError.message || 'Login failed' } 
+        payload: { error: errorMessage } 
       });
-      return { success: false, error: apiError.message };
+      return { success: false, error: errorMessage };
     }
   };
 
@@ -193,36 +170,25 @@ export const AuthProvider = ({ children }) => {
     dispatch({ type: AUTH_ACTIONS.REGISTER_START });
     
     try {
-      // Call actual registration API
-      const response = await fetch('http://192.168.0.123:5000/api/auth/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(userData),
-      });
+      // Use the configured api service instead of hardcoded fetch
+      const response = await api.post('/auth/register', userData);
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Registration failed');
-      }
-
-      if (data.success) {
-        const user = data.data.user;
+      if (response.data.success) {
+        const user = response.data.data.user;
         // Store token in localStorage
-        localStorage.setItem('ogla-token', data.data.token);
+        localStorage.setItem('ogla-token', response.data.data.token);
         dispatch({ type: AUTH_ACTIONS.REGISTER_SUCCESS, payload: { user } });
         return { success: true, user, requiresVerification: !user.emailVerified };
       } else {
-        throw new Error(data.message || 'Registration failed');
+        throw new Error(response.data.message || 'Registration failed');
       }
     } catch (error) {
+      const errorMessage = error.response?.data?.message || error.message || 'Registration failed. Please check if the backend server is running.';
       dispatch({ 
         type: AUTH_ACTIONS.REGISTER_FAILURE, 
-        payload: { error: error.message || 'Registration failed' } 
+        payload: { error: errorMessage } 
       });
-      return { success: false, error: error.message };
+      return { success: false, error: errorMessage };
     }
   };
 

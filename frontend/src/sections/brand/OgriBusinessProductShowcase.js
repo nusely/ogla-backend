@@ -6,7 +6,11 @@ import BrandProductCard from '../../components/BrandProductCard';
 
 const OgriBusinessProductShowcase = ({ products, brandColors }) => {
   // Filter OgriBusiness products (brandId: 3)
-  const ogriBusinessProducts = products.filter(product => product.brandId == 3);
+  // eslint-disable-next-line eqeqeq
+  const ogriBusinessProducts = products.filter(product => {
+    const brandId = product.brandId ?? product.brand_id;
+    return String(brandId) === '3';
+  });
 
   if (ogriBusinessProducts.length === 0) {
     return null;

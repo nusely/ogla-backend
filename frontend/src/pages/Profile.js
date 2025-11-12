@@ -9,7 +9,6 @@ import {
   FiPhone, 
   FiHome, 
   FiBriefcase,
-  FiMapPin,
   FiCalendar,
   FiEdit3,
   FiSave,
@@ -54,7 +53,7 @@ const Profile = () => {
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(true);
 
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   // Check authentication

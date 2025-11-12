@@ -14,9 +14,7 @@ const Products = () => {
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [submitting, setSubmitting] = useState(false);
-  const [imagePreview, setImagePreview] = useState('');
   const [selectedProducts, setSelectedProducts] = useState([]);
-  const [showBulkActions, setShowBulkActions] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -51,17 +49,10 @@ const Products = () => {
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      console.log('🔍 Fetching products from API...');
       const response = await api.get('/products');
-      console.log('✅ API Response:', response.data);
-      console.log('✅ Products count:', response.data.data.products?.length || 0);
-      console.log('✅ Products data:', response.data.data.products);
-      console.log('🔄 Setting products state...');
       setProducts(response.data.data.products || []);
-      console.log('✅ Products state updated');
     } catch (error) {
       console.error('❌ Error fetching products:', error);
-      console.log('🔄 Falling back to mock data...');
       setProducts([
         {
           id: 1,
@@ -249,7 +240,6 @@ const Products = () => {
       setSubmitting(true);
       await api.post('/products/bulk/delete', { productIds: selectedProducts });
       setSelectedProducts([]);
-      setShowBulkActions(false);
       fetchProducts();
     } catch (error) {
       console.error('Error bulk deleting products:', error);
@@ -268,7 +258,6 @@ const Products = () => {
         status: status ? 1 : 0 
       });
       setSelectedProducts([]);
-      setShowBulkActions(false);
       fetchProducts();
     } catch (error) {
       console.error('Error bulk updating product status:', error);
@@ -761,7 +750,7 @@ const Products = () => {
                     <div className="relative inline-block">
                       <img
                         src={formData.mainImagePreview}
-                        alt="Main image preview"
+                        alt="Main preview"
                         className="h-32 w-32 object-cover rounded-lg border"
                       />
                       <button

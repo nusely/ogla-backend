@@ -12,7 +12,7 @@ const Login = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
-  const [showResendVerification, setShowResendVerification] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
   
@@ -38,7 +38,7 @@ const Login = () => {
     return () => {
       clearError();
     };
-  }, []);
+  }, [clearError]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -84,23 +84,29 @@ const Login = () => {
       return;
     }
 
-    const result = await login(formData.email, formData.password);
-    
-    if (result.success) {
-      // Check if user is admin/super_admin and redirect to admin dashboard
-      if (result.user && (result.user.role === 'admin' || result.user.role === 'super_admin')) {
-        navigate('/admin/dashboard', { replace: true });
-      } else {
-        // Navigation will be handled by useEffect for regular users
-      }
-    } else if (result.error && result.error.includes('verify your email')) {
-      // Redirect to verification pending page
-      navigate('/verify-email-pending', { 
-        state: { 
-          email: formData.email,
-          fromRegistration: false
+    setLoading(true);
+
+    try {
+      const result = await login(formData.email, formData.password);
+      
+      if (result.success) {
+        // Check if user is admin/super_admin and redirect to admin dashboard
+        if (result.user && (result.user.role === 'admin' || result.user.role === 'super_admin')) {
+          navigate('/admin/dashboard', { replace: true });
+        } else {
+          // Navigation will be handled by useEffect for regular users
         }
-      });
+      } else if (result.error && result.error.includes('verify your email')) {
+        // Redirect to verification pending page
+        navigate('/verify-email-pending', { 
+          state: { 
+            email: formData.email,
+            fromRegistration: false
+          }
+        });
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -152,7 +158,7 @@ const Login = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="bg-white py-8 px-4 shadow-lg rounded-lg sm:px-10"
+          className="bg-white py-8 px-4 shadow-2xl rounded-2xl sm:px-10 border border-gray-100 backdrop-blur-sm"
         >
           <form className="space-y-6" onSubmit={handleSubmit}>
             {/* Error Message */}
@@ -163,7 +169,7 @@ const Login = () => {
                 className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md"
               >
                 {error}
-                {showResendVerification && (
+                {error?.toLowerCase().includes('verify') && (
                   <div className="mt-3 pt-3 border-t border-red-300">
                     <button
                       type="button"
@@ -198,8 +204,8 @@ const Login = () => {
                   required
                   value={formData.email}
                   onChange={handleInputChange}
-                  className={`appearance-none relative block w-full pl-10 pr-3 py-2 border rounded-md placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-golden-500 focus:border-golden-500 sm:text-sm ${
-                    errors.email ? 'border-red-300' : 'border-gray-300'
+                  className={`appearance-none relative block w-full pl-10 pr-3 py-3 border rounded-xl placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-golden-500 focus:border-golden-500 sm:text-sm transition-all duration-300 ${
+                    errors.email ? 'border-red-300 bg-red-50' : 'border-gray-300 bg-gray-50 focus:bg-white'
                   }`}
                   placeholder="Enter your email"
                 />
@@ -232,8 +238,8 @@ const Login = () => {
                   required
                   value={formData.password}
                   onChange={handleInputChange}
-                  className={`appearance-none relative block w-full pl-10 pr-10 py-2 border rounded-md placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-golden-500 focus:border-golden-500 sm:text-sm ${
-                    errors.password ? 'border-red-300' : 'border-gray-300'
+                  className={`appearance-none relative block w-full pl-10 pr-10 py-3 border rounded-xl placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-golden-500 focus:border-golden-500 sm:text-sm transition-all duration-300 ${
+                    errors.password ? 'border-red-300 bg-red-50' : 'border-gray-300 bg-gray-50 focus:bg-white'
                   }`}
                   placeholder="Enter your password"
                 />
@@ -288,9 +294,17 @@ const Login = () => {
             <div>
               <button
                 type="submit"
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-golden-600 hover:bg-golden-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-golden-500 transition-colors duration-200"
+                disabled={loading}
+                className="group relative w-full flex justify-center items-center py-3 px-4 border border-transparent text-sm font-semibold rounded-xl text-white bg-gradient-to-r from-golden-500 to-golden-600 hover:from-golden-600 hover:to-golden-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-golden-500 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-lg disabled:hover:translate-y-0"
               >
-                Sign in
+                {loading ? (
+                  <span className="flex items-center space-x-2">
+                    <span className="h-4 w-4 border-2 border-white/70 border-t-transparent rounded-full animate-spin"></span>
+                    <span>Signing in...</span>
+                  </span>
+                ) : (
+                  'Sign in'
+                )}
               </button>
             </div>
           </form>

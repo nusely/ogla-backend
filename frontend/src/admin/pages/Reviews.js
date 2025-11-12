@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FiStar, FiEye, FiEdit, FiTrash2, FiToggleLeft, FiToggleRight, FiFilter, FiSearch } from 'react-icons/fi';
+import { FiStar, FiEye, FiTrash2, FiToggleLeft, FiToggleRight, FiSearch } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatDate, formatDateTimeFull } from '../../utils/dateUtils';
 
 const Reviews = () => {
   const { user } = useAuth();
@@ -375,11 +376,11 @@ const Reviews = () => {
                           : review.email || 'Anonymous'}
                       </span>
                       <span>•</span>
-                      <span>{new Date(review.createdAt).toLocaleDateString()}</span>
+                      <span>{formatDate(review.createdAt)}</span>
                       {review.updatedAt !== review.createdAt && (
                         <>
                           <span>•</span>
-                          <span>Updated: {new Date(review.updatedAt).toLocaleDateString()}</span>
+                          <span>Updated: {formatDate(review.updatedAt)}</span>
                         </>
                       )}
                     </div>
@@ -597,11 +598,11 @@ const Reviews = () => {
                       <span className="font-medium">Status:</span> {getStatusBadge(selectedReview.isActive)}
                     </p>
                     <p>
-                      <span className="font-medium">Created:</span> {new Date(selectedReview.createdAt).toLocaleString()}
+                        <span className="font-medium">Created:</span> {formatDateTimeFull(selectedReview.createdAt)}
                     </p>
                     {selectedReview.updatedAt !== selectedReview.createdAt && (
                       <p>
-                        <span className="font-medium">Last Updated:</span> {new Date(selectedReview.updatedAt).toLocaleString()}
+                        <span className="font-medium">Last Updated:</span> {formatDateTimeFull(selectedReview.updatedAt)}
                       </p>
                     )}
                   </div>

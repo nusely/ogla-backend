@@ -26,11 +26,15 @@ export { default as OgriBusinessProductShowcase } from './brand/OgriBusinessProd
 // Legacy sections
 export { default as LegacyBrandPage } from './brand/LegacyBrandPage';
 
-// Home sections (to be created)
-// export { default as HeroSection } from './home/HeroSection';
-// export { default as FeaturedProductsSection } from './home/FeaturedProductsSection';
-// export { default as BrandsSection } from './home/BrandsSection';
-// export { default as ServicesSection } from './home/ServicesSection';
+// Home sections
+export {
+  HeroSection,
+  BrandsShowcase,
+  FeaturedProductsSection,
+  ImpactStorySection,
+  TestimonialsSection,
+  ParallaxHighlightSection
+} from './home';
 
 // Product sections (to be created)
 // export { default as ProductFiltersSection } from './products/ProductFiltersSection';

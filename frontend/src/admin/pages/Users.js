@@ -2,8 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { MagnifyingGlassIcon, PencilIcon, TrashIcon, EyeIcon, ArrowUturnLeftIcon, PlusIcon } from '@heroicons/react/24/outline';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatDate } from '../../utils/dateUtils';
 
-const Users = () => {
+const Users = ({ mode = 'users' }) => {
+  const isClientMode = mode === 'clients';
+  const entityLabel = isClientMode ? 'client' : 'user';
+  const entityLabelPlural = isClientMode ? 'clients' : 'users';
+  const entityLabelCapitalized = entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1);
+  const entityLabelPluralCapitalized = entityLabelPlural.charAt(0).toUpperCase() + entityLabelPlural.slice(1);
+  const defaultRoleValue = isClientMode ? 'customer' : 'user';
+  const pageTitle = isClientMode ? 'Clients Management' : 'Users Management';
+  const pageSubtitle = isClientMode ? 'Manage customer accounts and engagement' : 'Manage user accounts and permissions';
+  const searchPlaceholder = `Search ${entityLabelPlural}...`;
+  const loadingMessage = `Loading ${entityLabelPlural}...`;
+  const createButtonLabel = isClientMode ? 'Add Client' : 'Create User';
+  const createModalTitle = isClientMode ? 'Add New Client' : 'Create New User';
+  const editModalTitle = isClientMode ? 'Edit Client' : 'Edit User';
+  const viewModalTitle = isClientMode ? 'Client Details' : 'User Details';
+  const deleteModalTitle = isClientMode ? 'Delete Client' : 'Delete User';
+  const exportFileName = `${entityLabelPlural}-export.csv`;
+
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -13,13 +31,9 @@ const Users = () => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showRequestsModal, setShowRequestsModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [userRequests, setUserRequests] = useState([]);
-  const [requestsLoading, setRequestsLoading] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState([]);
-  const [showBulkActions, setShowBulkActions] = useState(false);
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -34,7 +48,7 @@ const Users = () => {
     companyName: '',
     companyType: '',
     companyRole: '',
-    role: 'user',
+    role: defaultRoleValue,
     isActive: true
   });
 
@@ -42,17 +56,18 @@ const Users = () => {
     try {
       setSubmitting(true);
       
-      const response = await api.post('/users', formData);
+      const payload = isClientMode ? { ...formData, role: 'customer' } : formData;
+      const response = await api.post('/users', payload);
       
       if (response.data.success) {
         setShowCreateModal(false);
         resetForm();
         fetchUsers();
-        alert('User created successfully!');
+        alert(`${entityLabelCapitalized} created successfully!`);
       }
     } catch (error) {
-      console.error('Error creating user:', error);
-      alert('Error creating user. Please try again.');
+      console.error(`Error creating ${entityLabel}:`, error);
+      alert(`Error creating ${entityLabel}. Please try again.`);
     } finally {
       setSubmitting(false);
     }
@@ -61,11 +76,13 @@ const Users = () => {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/users');
+      const response = await api.get('/users', {
+        params: isClientMode ? { role: 'customer' } : undefined
+      });
       setUsers(response.data.data?.users || []);
     } catch (error) {
-      console.error('Error fetching users:', error);
-      setUsers([
+      console.error(`Error fetching ${entityLabelPlural}:`, error);
+      const sampleData = [
         {
           id: 1,
           firstName: 'John',
@@ -111,7 +128,8 @@ const Users = () => {
           createdAt: '2024-01-01',
           lastLoginAt: '2024-01-21'
         }
-      ]);
+      ];
+      setUsers(isClientMode ? sampleData.filter(item => item.role === 'customer') : sampleData);
     } finally {
       setLoading(false);
     }
@@ -156,22 +174,23 @@ const Users = () => {
     
     try {
       if (showEditModal && selectedUser) {
-        await api.put(`/users/${selectedUser.id}`, formData);
+        const payload = isClientMode ? { ...formData, role: 'customer' } : formData;
+        await api.put(`/users/${selectedUser.id}`, payload);
       }
       
       fetchUsers();
       setShowEditModal(false);
       resetForm();
     } catch (error) {
-      console.error('Error updating user:', error);
-      alert('Error updating user. Please try again.');
+      console.error(`Error updating ${entityLabel}:`, error);
+      alert(`Error updating ${entityLabel}. Please try again.`);
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
-    console.log('🗑️ Delete button clicked for user:', selectedUser);
+    console.log(`🗑️ Delete button clicked for ${entityLabel}:`, selectedUser);
     setSubmitting(true);
     try {
       console.log('📤 Sending DELETE request to:', `/users/${selectedUser.id}`);
@@ -180,11 +199,11 @@ const Users = () => {
       fetchUsers();
       setShowDeleteModal(false);
       setSelectedUser(null);
-      alert('User deleted successfully! Use the "Show deleted users" checkbox to view deleted users.');
+      alert(`${entityLabelCapitalized} deleted successfully! Use the "Show deleted users" checkbox to view deleted records.`);
     } catch (error) {
-      console.error('❌ Error deleting user:', error);
+      console.error(`❌ Error deleting ${entityLabel}:`, error);
       console.error('Error response:', error.response?.data);
-      alert(`Error deleting user: ${error.response?.data?.message || error.message}`);
+      alert(`Error deleting ${entityLabel}: ${error.response?.data?.message || error.message}`);
     } finally {
       setSubmitting(false);
     }
@@ -216,10 +235,9 @@ const Users = () => {
       setSubmitting(true);
       await api.post('/users/bulk/delete', { userIds: selectedUsers });
       setSelectedUsers([]);
-      setShowBulkActions(false);
       fetchUsers();
     } catch (error) {
-      console.error('Error bulk deleting users:', error);
+      console.error(`Error bulk deleting ${entityLabelPlural}:`, error);
     } finally {
       setSubmitting(false);
     }
@@ -235,10 +253,9 @@ const Users = () => {
         status: status ? 1 : 0 
       });
       setSelectedUsers([]);
-      setShowBulkActions(false);
       fetchUsers();
     } catch (error) {
-      console.error('Error bulk updating user status:', error);
+      console.error(`Error bulk updating ${entityLabelPlural} status:`, error);
     } finally {
       setSubmitting(false);
     }
@@ -247,34 +264,35 @@ const Users = () => {
   const handleExport = async () => {
     try {
       const response = await api.get('/users/export/csv', {
-        responseType: 'blob'
+        responseType: 'blob',
+        params: isClientMode ? { role: 'customer' } : undefined
       });
 
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', 'users-export.csv');
+      link.setAttribute('download', exportFileName);
       document.body.appendChild(link);
       link.click();
       link.remove();
     } catch (error) {
-      console.error('Error exporting users:', error);
+      console.error(`Error exporting ${entityLabelPlural}:`, error);
     }
   };
 
   const handleRestore = async (user) => {
-    console.log('🔄 Restore button clicked for user:', user);
+    console.log(`🔄 Restore button clicked for ${entityLabel}:`, user);
     setSubmitting(true);
     try {
       console.log('📤 Sending PATCH request to:', `/users/${user.id}/restore`);
       const response = await api.patch(`/users/${user.id}/restore`);
       console.log('✅ Restore response:', response.data);
       fetchUsers();
-      alert('User restored successfully!');
+      alert(`${entityLabelCapitalized} restored successfully!`);
     } catch (error) {
-      console.error('❌ Error restoring user:', error);
+      console.error(`❌ Error restoring ${entityLabel}:`, error);
       console.error('Error response:', error.response?.data);
-      alert(`Error restoring user: ${error.response?.data?.message || error.message}`);
+      alert(`Error restoring ${entityLabel}: ${error.response?.data?.message || error.message}`);
     } finally {
       setSubmitting(false);
     }
@@ -290,7 +308,7 @@ const Users = () => {
       companyName: '',
       companyType: '',
       companyRole: '',
-      role: 'user',
+      role: defaultRoleValue,
       isActive: true
     });
   };
@@ -312,7 +330,7 @@ const Users = () => {
       companyName: user.companyName || '',
       companyType: user.companyType || '',
       companyRole: user.companyRole || '',
-      role: user.role || 'customer',
+      role: isClientMode ? 'customer' : (user.role || defaultRoleValue),
       isActive: user.isActive !== false
     });
     setShowEditModal(true);
@@ -323,13 +341,7 @@ const Users = () => {
     setShowDeleteModal(true);
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
+  // formatDate is now imported from utils/dateUtils
 
   const getRoleBadgeColor = (role) => {
     switch (role) {
@@ -378,8 +390,8 @@ const Users = () => {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Users Management</h1>
-          <p className="text-gray-600">Manage user accounts and permissions</p>
+          <h1 className="text-2xl font-bold text-gray-900">{pageTitle}</h1>
+          <p className="text-gray-600">{pageSubtitle}</p>
         </div>
         {currentUser?.role === 'super_admin' && (
           <button
@@ -387,7 +399,7 @@ const Users = () => {
             className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center space-x-2"
           >
             <PlusIcon className="w-5 h-5" />
-            <span>Create User</span>
+            <span>{createButtonLabel}</span>
           </button>
         )}
       </div>
@@ -398,7 +410,7 @@ const Users = () => {
             <MagnifyingGlassIcon className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="Search users..."
+              placeholder={searchPlaceholder}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -413,7 +425,7 @@ const Users = () => {
               className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
             />
             <label htmlFor="showInactive" className="ml-2 text-sm text-gray-700">
-              Show deleted users
+              {`Show deleted ${entityLabelPlural}`}
             </label>
           </div>
         </div>
@@ -425,7 +437,7 @@ const Users = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <span className="text-sm font-medium text-blue-900">
-                {selectedUsers.length} user(s) selected
+                {selectedUsers.length} {entityLabel}(s) selected
               </span>
               <button
                 onClick={() => setSelectedUsers([])}
@@ -478,7 +490,7 @@ const Users = () => {
         {loading ? (
           <div className="p-8 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="mt-4 text-gray-600">Loading users...</p>
+            <p className="mt-4 text-gray-600">{loadingMessage}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -493,7 +505,7 @@ const Users = () => {
                       className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                     />
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{entityLabelCapitalized}</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Company</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
@@ -557,7 +569,7 @@ const Users = () => {
                         <button
                           onClick={() => openViewModal(user)}
                           className="text-green-600 hover:text-green-900"
-                          title="View User"
+                          title={`View ${entityLabelCapitalized}`}
                         >
                           <EyeIcon className="w-4 h-4" />
                         </button>
@@ -565,7 +577,7 @@ const Users = () => {
                         <button
                           onClick={() => openEditModal(user)}
                           className="text-blue-600 hover:text-blue-900"
-                          title="Edit User"
+                          title={`Edit ${entityLabelCapitalized}`}
                         >
                           <PencilIcon className="w-4 h-4" />
                         </button>
@@ -575,7 +587,7 @@ const Users = () => {
                             <button
                               onClick={() => openDeleteModal(user)}
                               className="text-red-600 hover:text-red-900"
-                              title="Delete User"
+                              title={`Delete ${entityLabelCapitalized}`}
                             >
                               <TrashIcon className="w-4 h-4" />
                             </button>
@@ -584,7 +596,7 @@ const Users = () => {
                           <button
                             onClick={() => handleRestore(user)}
                             className="text-orange-600 hover:text-orange-900"
-                            title="Restore User"
+                            title={`Restore ${entityLabelCapitalized}`}
                             disabled={submitting}
                           >
                             <ArrowUturnLeftIcon className="w-4 h-4" />
@@ -707,11 +719,11 @@ const Users = () => {
         )}
       </div>
 
-      {/* View User Modal */}
+      {/* View Modal */}
       {showViewModal && selectedUser && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">User Details</h2>
+            <h2 className="text-xl font-bold mb-4">{viewModalTitle}</h2>
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -732,22 +744,24 @@ const Users = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Company Name</label>
-                  <p className="mt-1 text-sm text-gray-900">{selectedUser.companyName}</p>
+                  <p className="mt-1 text-sm text-gray-900">{selectedUser.companyName || 'Not provided'}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Company Type</label>
-                  <p className="mt-1 text-sm text-gray-900">{selectedUser.companyType}</p>
+                  <p className="mt-1 text-sm text-gray-900">{selectedUser.companyType || 'Not provided'}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Company Role</label>
-                  <p className="mt-1 text-sm text-gray-900">{selectedUser.companyRole}</p>
+                  <p className="mt-1 text-sm text-gray-900">{selectedUser.companyRole || 'Not provided'}</p>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">User Role</label>
-                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getRoleBadgeColor(selectedUser.role)}`}>
-                    {selectedUser.role}
-                  </span>
-                </div>
+                {!isClientMode && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">User Role</label>
+                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getRoleBadgeColor(selectedUser.role)}`}>
+                      {selectedUser.role}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>
                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
@@ -788,12 +802,12 @@ const Users = () => {
         </div>
       )}
 
-      {/* Create User Modal */}
+      {/* Create Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-semibold text-gray-900">Create New User</h3>
+              <h3 className="text-xl font-semibold text-gray-900">{createModalTitle}</h3>
               <button
                 onClick={() => setShowCreateModal(false)}
                 className="text-gray-400 hover:text-gray-600"
@@ -864,19 +878,21 @@ const Users = () => {
                   />
                 </div>
                 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Role *</label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value }))}
-                    required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="user">User</option>
-                    <option value="staff">Staff</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                </div>
+                {!isClientMode && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Role *</label>
+                    <select
+                      value={formData.role}
+                      onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value }))}
+                      required
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="user">User</option>
+                      <option value="staff">Staff</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -952,7 +968,7 @@ const Users = () => {
                   disabled={submitting}
                   className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {submitting ? 'Creating...' : 'Create User'}
+                  {submitting ? 'Creating...' : (isClientMode ? 'Add Client' : 'Create User')}
                 </button>
               </div>
             </form>
@@ -960,11 +976,11 @@ const Users = () => {
         </div>
       )}
 
-      {/* Edit User Modal */}
+      {/* Edit Modal */}
       {showEditModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">Edit User</h2>
+            <h2 className="text-xl font-bold mb-4">{editModalTitle}</h2>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -1044,18 +1060,20 @@ const Users = () => {
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">User Role</label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => setFormData({...formData, role: e.target.value})}
-                    className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="customer">Customer</option>
-                    <option value="admin">Admin</option>
-                    <option value="super_admin">Super Admin</option>
-                  </select>
-                </div>
+                {!isClientMode && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">User Role</label>
+                    <select
+                      value={formData.role}
+                      onChange={(e) => setFormData({...formData, role: e.target.value})}
+                      className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    >
+                      <option value="customer">Customer</option>
+                      <option value="admin">Admin</option>
+                      <option value="super_admin">Super Admin</option>
+                    </select>
+                  </div>
+                )}
               </div>
               
               <div className="flex space-x-4">
@@ -1083,7 +1101,7 @@ const Users = () => {
                   disabled={submitting}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {submitting ? 'Updating...' : 'Update User'}
+                  {submitting ? 'Updating...' : (isClientMode ? 'Update Client' : 'Update User')}
                 </button>
               </div>
             </form>
@@ -1091,11 +1109,11 @@ const Users = () => {
         </div>
       )}
 
-      {/* Delete User Modal */}
+      {/* Delete Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h2 className="text-xl font-bold mb-4">Delete User</h2>
+            <h2 className="text-xl font-bold mb-4">{deleteModalTitle}</h2>
             <p className="text-gray-600 mb-6">
               Are you sure you want to delete "<strong>{selectedUser?.firstName} {selectedUser?.lastName}</strong>"? This action cannot be undone.
             </p>
@@ -1111,7 +1129,7 @@ const Users = () => {
                 disabled={submitting}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
               >
-                {submitting ? 'Deleting...' : 'Delete'}
+                {submitting ? 'Deleting...' : (isClientMode ? 'Delete Client' : 'Delete User')}
               </button>
             </div>
           </div>

@@ -11,7 +11,7 @@ import { useRequestBasket } from '../contexts/RequestBasketContext';
 import { SearchResultsSkeleton } from '../components/LoadingSkeleton';
 
 const Products = () => {
-  const { products, loading, searchProducts } = useProducts();
+  const { loading, searchProducts } = useProducts();
   const { addToRequest } = useRequestBasket();
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState({
@@ -25,8 +25,11 @@ const Products = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Reset pagination when search or filters change
+  const [paginationKey, setPaginationKey] = useState(0);
+  
   useEffect(() => {
-    // This will trigger the SearchResults component to reset to page 1
+    // Increment pagination key to reset pagination in SearchResults
+    setPaginationKey(prev => prev + 1);
   }, [searchQuery, filters]);
 
   const handleSearch = useCallback((query) => {
@@ -62,15 +65,18 @@ const Products = () => {
   }, []);
 
   // Filter products based on search and filters - memoized to prevent unnecessary recalculations
-  const filteredProducts = useMemo(() => 
-    searchProducts(searchQuery, {
-      brandId: filters.brand,
-      category: filters.category,
-      priceRange: filters.priceRange,
-      inStock: filters.inStock,
-      featured: filters.featured
-    }),
-    [searchQuery, filters.brand, filters.category, filters.priceRange.min, filters.priceRange.max, filters.inStock, filters.featured]
+  const { brand, category, priceRange, inStock, featured } = filters;
+
+  const filteredProducts = useMemo(
+    () =>
+      searchProducts(searchQuery, {
+        brandId: brand,
+        category,
+        priceRange,
+        inStock,
+        featured
+      }),
+    [searchProducts, searchQuery, brand, category, priceRange, inStock, featured]
   );
 
   if (loading) {
@@ -166,13 +172,13 @@ const Products = () => {
 
               {/* Search Results with Enhanced Pagination */}
               <SearchResults 
-                key={`${searchQuery}-${JSON.stringify(filters)}`}
                 products={filteredProducts}
                 searchTerm={searchQuery}
                 filters={filters}
                 onAddToRequest={addToRequest}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
+                resetPagination={paginationKey}
               />
             </div>
           </div>

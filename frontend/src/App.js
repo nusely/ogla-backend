@@ -102,7 +102,7 @@ function App() {
                         <>
                           <Header />
                           <RequestBasket />
-                          <main className="w-full">
+                          <main className="w-full pt-20 md:pt-24">
                             <Routes>
                               <Route 
                                 path="/" 

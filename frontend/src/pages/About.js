@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { FiUsers, FiHeart, FiFeather, FiTarget, FiAward, FiTrendingUp, FiArrowRight, FiMapPin, FiPhone, FiMail } from 'react-icons/fi';
+import { FiUsers, FiHeart, FiFeather, FiTarget, FiAward, FiTrendingUp, FiArrowRight } from 'react-icons/fi';
 import AdvancedSEO from '../components/AdvancedSEO';
 import { generateBreadcrumbs, generateFAQStructuredData } from '../utils/seoUtils';
 

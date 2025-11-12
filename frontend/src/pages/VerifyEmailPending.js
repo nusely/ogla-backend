@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import { FiMail, FiRefreshCw, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
 import api from '../services/api';
 import AdvancedSEO from '../components/AdvancedSEO';
@@ -11,7 +11,6 @@ const VerifyEmailPending = () => {
   const [resendError, setResendError] = useState('');
 
   const location = useLocation();
-  const navigate = useNavigate();
   
   // Get email from location state (passed from registration)
   const userEmail = location.state?.email || '';

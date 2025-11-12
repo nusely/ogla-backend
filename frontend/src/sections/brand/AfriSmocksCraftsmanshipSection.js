@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
-import { FiArrowLeft, FiMapPin, FiAward } from 'react-icons/fi';
+import { FiMapPin, FiAward } from 'react-icons/fi';
 
 const AfriSmocksCraftsmanshipSection = ({ 
   title = "Traditional Weaving Excellence",

@@ -54,6 +54,7 @@ const RegisterMultiStep = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   
   const { register, isAuthenticated, error, clearError } = useAuth();
   const navigate = useNavigate();
@@ -72,7 +73,7 @@ const RegisterMultiStep = () => {
     return () => {
       clearError();
     };
-  }, []);
+  }, [clearError]);
 
   // Pre-fill form data if provided
   useEffect(() => {
@@ -212,20 +213,26 @@ const RegisterMultiStep = () => {
       password: formData.password
     };
 
-    const result = await register(userData);
-    
-    if (result.success) {
-      if (result.requiresVerification) {
-        // Redirect to email verification pending page
-        navigate('/verify-email-pending', { 
-          state: { 
-            email: userData.email,
-            fromRegistration: true
-          }
-        });
-      } else {
-        // Navigation will be handled by useEffect for already verified accounts
+    setSubmitting(true);
+
+    try {
+      const result = await register(userData);
+      
+      if (result.success) {
+        if (result.requiresVerification) {
+          // Redirect to email verification pending page
+          navigate('/verify-email-pending', { 
+            state: { 
+              email: userData.email,
+              fromRegistration: true
+            }
+          });
+        } else {
+          // Navigation will be handled by useEffect for already verified accounts
+        }
       }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -688,11 +695,21 @@ const RegisterMultiStep = () => {
         
         <button
           type="submit"
-          className="flex-1 flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-golden-600 hover:bg-golden-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-golden-500 transition-colors duration-200"
+          disabled={submitting}
+          className="flex-1 flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-golden-600 hover:bg-golden-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-golden-500 transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-golden-600"
         >
           <span className="flex items-center">
-            <FiCheck className="mr-2 h-4 w-4" />
-            Create Account
+            {submitting ? (
+              <>
+                <span className="h-4 w-4 mr-2 border-2 border-white/70 border-t-transparent rounded-full animate-spin"></span>
+                Creating...
+              </>
+            ) : (
+              <>
+                <FiCheck className="mr-2 h-4 w-4" />
+                Create Account
+              </>
+            )}
           </span>
         </button>
       </div>

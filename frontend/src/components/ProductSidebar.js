@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiFilter, FiX, FiChevronDown, FiChevronUp, FiSliders } from 'react-icons/fi';
+import { FiX, FiChevronDown, FiChevronUp, FiSliders } from 'react-icons/fi';
 import { useProducts } from '../hooks/useProducts';
 
 const ProductSidebar = ({ 
@@ -144,7 +144,7 @@ const ProductSidebar = ({
                 type="radio"
                 name="brand"
                 value={brand._id || brand.id}
-                checked={filters.brand == (brand._id || brand.id)}
+                checked={String(filters.brand) === String(brand._id || brand.id)}
                 onChange={(e) => handleFilterChange('brand', e.target.value)}
                 className="mr-3 text-golden-600 focus:ring-golden-500"
               />

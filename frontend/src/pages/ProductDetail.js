@@ -8,12 +8,10 @@ import Loading from '../components/Loading';
 import ProductImageGallery from '../components/ProductImageGallery';
 import ProductReviews from '../components/ProductReviews';
 import RelatedProducts from '../components/RelatedProducts';
-import { ProductCardSkeleton } from '../components/LoadingSkeleton';
-import { getImageUrl } from '../utils/imageUtils';
 
 const ProductDetail = () => {
   const { slug } = useParams();
-  const { getProductBySlug, getBrandBySlug, products, brands } = useProducts();
+  const { getProductBySlug, products, brands } = useProducts();
   const { addToRequest, isInRequest } = useRequestBasket();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('description');
@@ -149,21 +147,24 @@ const ProductDetail = () => {
 
       {/* Product Details Tabs */}
       <div className="container py-8">
-        <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+        <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100">
           {/* Tab Navigation */}
-          <div className="border-b border-gray-200">
+          <div className="border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
             <nav className="flex space-x-8 px-6">
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors duration-200 ${
+                  className={`py-4 px-1 border-b-2 font-semibold text-sm transition-all duration-300 relative ${
                     activeTab === tab.id
                       ? 'border-golden-500 text-golden-600'
-                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                      : 'border-transparent text-gray-500 hover:text-golden-600 hover:border-golden-300'
                   }`}
                 >
                   {tab.label}
+                  {activeTab === tab.id && (
+                    <span className="absolute bottom-0 left-0 w-full h-0.5 bg-gradient-to-r from-golden-500 to-golden-600 rounded-full"></span>
+                  )}
                 </button>
               ))}
             </nav>

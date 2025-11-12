@@ -4,6 +4,8 @@ import { motion } from 'framer-motion';
 import { FiArrowLeft, FiCalendar, FiUser, FiClock } from 'react-icons/fi';
 import AdvancedSEO from '../components/AdvancedSEO';
 import api from '../services/api';
+import DOMPurify from 'dompurify';
+import { formatDate } from '../utils/dateUtils';
 
 const StoryDetail = () => {
   const { slug } = useParams();
@@ -63,6 +65,9 @@ const StoryDetail = () => {
     );
   }
 
+  // Debugging: check what HTML comes from TinyMCE
+  console.log("Story content:", story.content);
+
   return (
     <>
       <AdvancedSEO 
@@ -120,11 +125,7 @@ const StoryDetail = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <FiCalendar className="w-4 h-4" />
-                      <span>{new Date(story.publishedAt || story.createdAt).toLocaleDateString('en-US', { 
-                        year: 'numeric', 
-                        month: 'long', 
-                        day: 'numeric' 
-                      })}</span>
+                      <span>{formatDate(story.publishedAt || story.createdAt)}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <FiClock className="w-4 h-4" />
@@ -137,13 +138,12 @@ const StoryDetail = () => {
 
             {/* Story Body */}
             <div className="bg-white rounded-xl shadow-lg p-8">
-              <div className="prose prose-lg max-w-none">
-                {story.content.split('\n\n').map((paragraph, index) => (
-                  <p key={index} className="text-gray-700 leading-relaxed mb-6">
-                    {paragraph}
-                  </p>
-                ))}
-              </div>
+              <div 
+                className="story-content prose prose-lg max-w-none"
+                dangerouslySetInnerHTML={{ 
+                  __html: DOMPurify.sanitize(story.content, { ALLOWED_ATTR: ['style', 'class'] }) 
+                }}
+              />
 
               {/* Story Footer */}
               <div className="border-t border-gray-200 mt-8 pt-8">

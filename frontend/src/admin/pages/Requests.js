@@ -7,7 +7,7 @@ import {
   ArrowDownTrayIcon,
 } from "@heroicons/react/24/outline";
 import api from "../../services/api";
-import { generateProformaInvoice } from "../../utils/invoiceGenerator";
+import { formatDate } from "../../utils/dateUtils";
 
 const Requests = () => {
   const [requests, setRequests] = useState([]);
@@ -111,6 +111,8 @@ const Requests = () => {
           if (endDate && requestDate > new Date(endDate + "T23:59:59"))
             return false;
           break;
+        default:
+          break;
       }
     }
 
@@ -194,15 +196,7 @@ const Requests = () => {
     setShowViewModal(true);
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
+  // formatDate is now imported from utils/dateUtils
 
   const getStatusBadgeColor = (status) => {
     switch (status) {

@@ -6,7 +6,11 @@ import BrandProductCard from '../../components/BrandProductCard';
 
 const LaVeedaProductShowcase = ({ products, brandColors }) => {
   // Filter La Veeda products (brandId: 1)
-  const laVeedaProducts = products.filter(product => product.brandId == 1);
+  // eslint-disable-next-line eqeqeq
+  const laVeedaProducts = products.filter(product => {
+    const brandId = product.brandId ?? product.brand_id;
+    return String(brandId) === '1';
+  });
 
   if (laVeedaProducts.length === 0) {
     return null;

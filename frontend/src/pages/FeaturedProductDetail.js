@@ -7,8 +7,6 @@ import Loading from '../components/Loading';
 import ProductImageGallery from '../components/ProductImageGallery';
 import ProductReviews from '../components/ProductReviews';
 import RelatedProducts from '../components/RelatedProducts';
-import { ProductCardSkeleton } from '../components/LoadingSkeleton';
-import { getImageUrl } from '../utils/imageUtils';
 import api from '../services/api';
 
 const FeaturedProductDetail = () => {

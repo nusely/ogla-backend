@@ -1,5 +1,5 @@
 import { useState, useEffect, createContext, useContext } from 'react';
-import { productService, brandService, mockData } from '../services/productService';
+import { fetchBrands, fetchProducts, mockData } from '../services/productService';
 
 // Create context for global product state
 const ProductContext = createContext();
@@ -26,30 +26,19 @@ export const ProductProvider = ({ children }) => {
       try {
         setLoading(true);
         
-        // Try to fetch from API first, fallback to mock data
-        try {
-          const [brandsResponse, productsResponse] = await Promise.all([
-            brandService.getBrands(),
-            productService.getProducts()
-          ]);
-          
-          // Extract data from API responses
-          const brandsData = brandsResponse.data?.data?.brands || brandsResponse.data?.brands || brandsResponse.data || [];
-          const productsData = productsResponse.data?.data?.products || productsResponse.data?.products || productsResponse.data || [];
-          
-          setBrands(Array.isArray(brandsData) ? brandsData : []);
-          setProducts(Array.isArray(productsData) ? productsData : []);
-        } catch (apiError) {
-          console.log('API not available, using mock data:', apiError.message);
-          // Use mock data for development
-          setBrands(mockData.brands);
-          setProducts(mockData.products);
-        }
-        
+        const [brandsData, productsData] = await Promise.all([
+          fetchBrands(),
+          fetchProducts()
+        ]);
+
+        setBrands(Array.isArray(brandsData) ? brandsData : []);
+        setProducts(Array.isArray(productsData) ? productsData : []);
         setError(null);
       } catch (err) {
         setError(err.message);
         console.error('Error loading data:', err);
+        setBrands(mockData.brands);
+        setProducts(mockData.products);
       } finally {
         setLoading(false);
       }
@@ -65,7 +54,7 @@ export const ProductProvider = ({ children }) => {
     // Handle both string and number brandId
     const filteredProducts = products.filter(product => {
       const productBrandId = product.brandId || product.brand_id;
-      return productBrandId == brandId; // Use == for type coercion
+      return String(productBrandId) === String(brandId);
     });
     
     return filteredProducts;
@@ -108,7 +97,7 @@ export const ProductProvider = ({ children }) => {
     if (filters.brandId) {
       filteredProducts = filteredProducts.filter(product => {
         const productBrandId = product.brandId || product.brand_id;
-        return productBrandId == filters.brandId; // Use == for type coercion
+        return String(productBrandId) === String(filters.brandId);
       });
     }
 

@@ -4,6 +4,7 @@ import { FiCalendar, FiUser, FiArrowRight, FiChevronLeft, FiChevronRight } from 
 import { Link } from 'react-router-dom';
 import AdvancedSEO from '../components/AdvancedSEO';
 import api from '../services/api';
+import { formatDate } from '../utils/dateUtils';
 
 const Stories = () => {
   const [stories, setStories] = useState([]);
@@ -199,11 +200,7 @@ const Stories = () => {
                                       <div className="flex items-center gap-2">
                                         <FiCalendar className="w-5 h-5" />
                                         <span>
-                                          {new Date(featuredStory.publishedAt || featuredStory.createdAt).toLocaleDateString('en-US', { 
-                                            year: 'numeric',
-                                            month: 'long', 
-                                            day: 'numeric' 
-                                          })}
+                                          {formatDate(featuredStory.publishedAt || featuredStory.createdAt)}
                                         </span>
                                       </div>
                                       <span className="bg-gray-100 px-3 py-1 rounded-full text-sm">
@@ -324,10 +321,7 @@ const Stories = () => {
                               <div className="flex items-center gap-1">
                                 <FiCalendar className="w-4 h-4" />
                                 <span>
-                                  {new Date(story.publishedAt || story.createdAt).toLocaleDateString('en-US', { 
-                                    month: 'short', 
-                                    day: 'numeric' 
-                                  })}
+                                  {formatDate(story.publishedAt || story.createdAt)}
                                 </span>
                               </div>
                             </div>

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiStar, FiUser, FiCalendar, FiThumbsUp } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
+import { formatDate } from '../utils/dateUtils';
 
 const ProductReviews = ({ productId, onAddReview }) => {
   const { user } = useAuth();
@@ -18,7 +19,7 @@ const ProductReviews = ({ productId, onAddReview }) => {
   });
 
   // Fetch reviews function
-  const fetchReviews = async () => {
+  const fetchReviews = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -50,7 +51,7 @@ const ProductReviews = ({ productId, onAddReview }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [productId]);
 
   // Fetch reviews when component mounts or productId changes
   useEffect(() => {
@@ -62,7 +63,7 @@ const ProductReviews = ({ productId, onAddReview }) => {
       setError('Invalid product ID');
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, fetchReviews]);
 
   // Calculate average rating
   const averageRating = reviews.length > 0 
@@ -389,7 +390,7 @@ const ProductReviews = ({ productId, onAddReview }) => {
                       <span>•</span>
                       <div className="flex items-center space-x-1">
                         <FiCalendar className="w-3 h-3" />
-                        <span>{new Date(review.date).toLocaleDateString()}</span>
+                        <span>{formatDate(review.date)}</span>
                       </div>
                     </div>
                   </div>

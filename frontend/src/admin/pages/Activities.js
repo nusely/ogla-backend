@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { 
   ClockIcon, 
@@ -13,6 +13,7 @@ import {
   CalendarIcon
 } from '@heroicons/react/24/outline';
 import api from '../../services/api';
+import { formatDateTimeFull } from '../../utils/dateUtils';
 
 const Activities = () => {
   const [activities, setActivities] = useState([]);
@@ -31,12 +32,7 @@ const Activities = () => {
     pages: 0
   });
 
-  useEffect(() => {
-    fetchActivities();
-    fetchStats();
-  }, [filters, pagination.page]);
-
-  const fetchActivities = async () => {
+  const fetchActivities = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams({
@@ -53,16 +49,24 @@ const Activities = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters, pagination.limit, pagination.page]);
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     try {
       const response = await api.get(`/activities/stats?days=${filters.days}`);
       setStats(response.data);
     } catch (error) {
       console.error('Error fetching stats:', error);
     }
-  };
+  }, [filters.days]);
+
+  useEffect(() => {
+    fetchActivities();
+  }, [fetchActivities]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
 
   const handleFilterChange = (key, value) => {
     setFilters(prev => ({ ...prev, [key]: value }));
@@ -112,9 +116,7 @@ const Activities = () => {
     }
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleString();
-  };
+  // formatDateTimeFull is now imported from utils/dateUtils
 
   if (loading && activities.length === 0) {
     return (
@@ -347,7 +349,7 @@ const Activities = () => {
                     </div>
                     <div className="flex items-center space-x-1">
                       <CalendarIcon className="w-3 h-3" />
-                      <span>{formatDate(activity.createdAt)}</span>
+                      <span>{formatDateTimeFull(activity.createdAt)}</span>
                     </div>
                     {activity.ipAddress && (
                       <div className="flex items-center space-x-1">

@@ -14,9 +14,7 @@ const RequestBasketPage = () => {
     updateQuantity,
     clearRequestBasket
   } = useRequestBasket();
-
   const [isSubmitting, setIsSubmitting] = useState(false);
-
   const formatPrice = (price) => {
     return new Intl.NumberFormat('en-GH', {
       style: 'currency',
@@ -39,6 +37,8 @@ const RequestBasketPage = () => {
   };
 
   const handleSubmitRequest = () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     navigate('/request-form');
   };
 
@@ -212,9 +212,10 @@ const RequestBasketPage = () => {
               {/* Submit Request Button */}
               <button
                 onClick={handleSubmitRequest}
-                className="w-full btn btn-primary py-2 sm:py-3 text-base sm:text-lg font-semibold"
+                disabled={isSubmitting}
+                className="w-full btn btn-primary py-2 sm:py-3 text-base sm:text-lg font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Continue to Request Form
+                {isSubmitting ? 'Opening Request Form...' : 'Continue to Request Form'}
               </button>
 
               {/* Additional Info */}

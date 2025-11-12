@@ -190,7 +190,7 @@ export const initializeAnalytics = () => {
   trackEngagement('page_load', window.location.pathname);
 };
 
-export default {
+const analytics = {
   initGA,
   trackPageView,
   trackEvent,
@@ -213,3 +213,5 @@ export default {
   trackDeviceType,
   initializeAnalytics
 };
+
+export default analytics;
