@@ -1,7 +1,9 @@
 const jwt = require('jsonwebtoken');
-const { query } = require('../config/database');
+const { supabase } = require('../config/supabase');
 
-// Verify JWT token middleware
+/**
+ * Authenticate JWT token and attach user to request
+ */
 const authenticateToken = async (req, res, next) => {
   try {
     const authHeader = req.headers['authorization'];
@@ -14,30 +16,25 @@ const authenticateToken = async (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    // Verify JWT token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
-    // Get user from database
-    const users = await query(
-      'SELECT id, firstName, lastName, email, role, isActive FROM users WHERE id = ?',
-      [decoded.userId]
-    );
+    // Fetch user from Supabase
+    const { data: user, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', decoded.userId)
+      .eq('is_active', true)
+      .single();
 
-    if (users.length === 0) {
+    if (error || !user) {
       return res.status(401).json({
         success: false,
-        message: 'User not found'
+        message: 'Invalid or expired token'
       });
     }
 
-    const user = users[0];
-
-    if (!user.isActive) {
-      return res.status(401).json({
-        success: false,
-        message: 'Account is deactivated'
-      });
-    }
-
+    // Attach user to request
     req.user = user;
     next();
   } catch (error) {
@@ -62,7 +59,37 @@ const authenticateToken = async (req, res, next) => {
   }
 };
 
-// Check if user is admin
+/**
+ * Optional authentication - doesn't fail if no token
+ */
+const optionalAuth = async (req, res, next) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const { data: user } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', decoded.userId)
+        .eq('is_active', true)
+        .single();
+
+      if (user) {
+        req.user = user;
+      }
+    }
+    next();
+  } catch (error) {
+    // Continue without authentication if token is invalid
+    next();
+  }
+};
+
+/**
+ * Check if user has admin role
+ */
 const requireAdmin = (req, res, next) => {
   if (!req.user) {
     return res.status(401).json({
@@ -81,68 +108,9 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-// Check if user is super admin
-const requireSuperAdmin = (req, res, next) => {
-  if (!req.user) {
-    return res.status(401).json({
-      success: false,
-      message: 'Authentication required'
-    });
-  }
-
-  if (req.user.role !== 'super_admin') {
-    return res.status(403).json({
-      success: false,
-      message: 'Super admin access required'
-    });
-  }
-
-  next();
-};
-
-// Optional authentication (doesn't fail if no token)
-const optionalAuth = async (req, res, next) => {
-  try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-
-    console.log('OptionalAuth debug:', {
-      hasAuthHeader: !!authHeader,
-      token: token ? `${token.substring(0, 10)}...` : null,
-      path: req.path
-    });
-
-    if (!token) {
-      console.log('No token provided, proceeding without auth');
-      return next();
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    console.log('Token decoded:', { userId: decoded.userId });
-    
-    const users = await query(
-      'SELECT id, firstName, lastName, email, role, isActive FROM users WHERE id = ?',
-      [decoded.userId]
-    );
-
-    if (users.length > 0 && users[0].isActive) {
-      req.user = users[0];
-      console.log('User authenticated:', { id: req.user.id, email: req.user.email });
-    } else {
-      console.log('User not found or inactive');
-    }
-
-    next();
-  } catch (error) {
-    console.log('OptionalAuth error (non-fatal):', error.message);
-    // Don't fail for invalid tokens in optional auth
-    next();
-  }
-};
-
 module.exports = {
   authenticateToken,
-  requireAdmin,
-  requireSuperAdmin,
-  optionalAuth
+  optionalAuth,
+  requireAdmin
 };
+

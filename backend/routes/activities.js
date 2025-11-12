@@ -1,258 +1,278 @@
 const express = require('express');
-const { authenticateToken } = require('../middleware/auth');
-const { db, query, run } = require('../config/database');
+const { supabase } = require('../config/supabase');
+const { authenticateToken, requireAdmin } = require('../middleware/auth');
+
 const router = express.Router();
 
-// Create activities table if it doesn't exist
-const initializeActivitiesTable = async () => {
+/**
+ * GET /api/activities
+ * Get activity logs (admin only)
+ */
+router.get('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    await run(`
-      CREATE TABLE IF NOT EXISTS activities (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        userId INTEGER,
-        action TEXT NOT NULL,
-        entityType TEXT NOT NULL,
-        entityId INTEGER,
-        details TEXT,
-        ipAddress TEXT,
-        userAgent TEXT,
-        createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (userId) REFERENCES users (id) ON DELETE SET NULL
-      )
-    `);
-    console.log('✅ Activities table initialized');
-  } catch (error) {
-    console.error('❌ Error initializing activities table:', error);
-  }
-};
+    const {
+      entityType,
+      action,
+      userId,
+      page = 1,
+      limit = 20,
+      days = 30
+    } = req.query;
 
-// Initialize table on module load
-initializeActivitiesTable();
+    // Calculate date range
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - parseInt(days));
 
-// Log an activity
-const logActivity = async (userId, action, entityType, entityId, details, req, metadata = null) => {
-  try {
-    // Enhanced IP detection
-    const ipAddress = req?.ip || 
-                     req?.connection?.remoteAddress || 
-                     req?.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
-                     req?.headers['x-real-ip'] ||
-                     'unknown';
-    
-    const userAgent = req?.get('User-Agent') || 'unknown';
-    
-    // Convert metadata to JSON string if it's an object
-    const detailsString = typeof details === 'object' ? JSON.stringify(details) : details;
-    const metadataString = metadata ? JSON.stringify(metadata) : null;
-    
-    await run(`
-      INSERT INTO activities (userId, action, entityType, entityId, details, ipAddress, userAgent, createdAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    `, [userId, action, entityType, entityId, detailsString, ipAddress, userAgent]);
-    
-    console.log(`📝 Activity logged: ${action} - ${entityType} (User: ${userId || 'Anonymous'}, IP: ${ipAddress})`);
-  } catch (error) {
-    console.error('Error logging activity:', error);
-  }
-};
+    let query = supabase
+      .from('activities')
+      .select('*', { count: 'exact' })
+      .gte('created_at', startDate.toISOString())
+      .lte('created_at', endDate.toISOString());
 
-// Get all activities (admin only)
-router.get('/', authenticateToken, async (req, res) => {
-  try {
-    if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-
-    const { page = 1, limit = 50, entityType, action, userId } = req.query;
-    const offset = (page - 1) * limit;
-
-    let whereClause = 'WHERE 1=1';
-    let params = [];
-
+    // Filters
     if (entityType) {
-      whereClause += ' AND entityType = ?';
-      params.push(entityType);
+      query = query.eq('entity_type', entityType);
     }
-
     if (action) {
-      whereClause += ' AND action = ?';
-      params.push(action);
+      query = query.eq('action', action);
     }
-
     if (userId) {
-      whereClause += ' AND a.userId = ?';
-      params.push(userId);
+      query = query.eq('user_id', userId);
     }
 
-    // Get total count
-    const countResult = await query(`
-      SELECT COUNT(*) as total
-      FROM activities a
-      ${whereClause}
-    `, params);
+    // Pagination
+    const from = (page - 1) * limit;
+    const to = from + parseInt(limit) - 1;
+    query = query.range(from, to);
 
-    const total = countResult[0].total;
+    // Order by created_at desc
+    query = query.order('created_at', { ascending: false });
 
-    // Get activities with user info
-    const activities = await query(`
-      SELECT 
-        a.*,
-        u.firstName,
-        u.lastName,
-        u.email
-      FROM activities a
-      LEFT JOIN users u ON a.userId = u.id
-      ${whereClause}
-      ORDER BY a.createdAt DESC
-      LIMIT ? OFFSET ?
-    `, [...params, parseInt(limit), offset]);
+    const { data: activities, error, count } = await query;
 
-    // Format activities for frontend
-    const formattedActivities = activities.map(activity => ({
-      id: activity.id,
-      action: activity.action,
-      entityType: activity.entityType,
-      entityId: activity.entityId,
-      details: activity.details,
-      ipAddress: activity.ipAddress,
-      userAgent: activity.userAgent,
-      createdAt: activity.createdAt,
-      user: activity.firstName && activity.lastName 
-        ? `${activity.firstName} ${activity.lastName}`
-        : activity.email || 'System'
-    }));
+    if (error) {
+      // If table doesn't exist, return empty array
+      if (error.code === 'PGRST205' || error.code === 'PGRST116' || error.message?.includes('does not exist') || error.message?.includes('Could not find the table')) {
+        console.log('Activities table does not exist yet, returning empty array');
+        return res.json({
+          success: true,
+          activities: [],
+          pagination: {
+            page: parseInt(page),
+            limit: parseInt(limit),
+            total: 0,
+            pages: 0
+          }
+        });
+      }
+      console.error('Activities fetch error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to fetch activities'
+      });
+    }
+
+    // Get unique user IDs
+    const userIds = [...new Set((activities || []).map(a => a.user_id).filter(Boolean))];
+    
+    // Fetch user details for all user IDs (with error handling)
+    let userMap = {};
+    if (userIds.length > 0) {
+      try {
+        const { data: users, error: userError } = await supabase
+          .from('users')
+          .select('id, email, first_name, last_name')
+          .in('id', userIds);
+        
+        if (userError) {
+          console.warn('Error fetching user details for activities:', userError);
+          // Continue without user names - will show user IDs as fallback
+        } else if (users) {
+          users.forEach(user => {
+            const displayName = user.first_name 
+              ? `${user.first_name}${user.last_name ? ' ' + user.last_name : ''}`
+              : user.email;
+            userMap[user.id] = displayName;
+          });
+        }
+      } catch (err) {
+        console.warn('Exception fetching user details:', err);
+        // Continue without user names
+      }
+    }
+
+    // Format activities
+    const formattedActivities = (activities || []).map(activity => {
+      // Parse details if it's a string
+      let details = activity.details;
+      if (typeof details === 'string') {
+        try {
+          details = JSON.parse(details);
+        } catch (e) {
+          // Keep as string if parsing fails
+        }
+      }
+
+      // Get user display name
+      const userDisplayName = activity.user_id 
+        ? (userMap[activity.user_id] || activity.user_id)
+        : 'System';
+
+      return {
+        id: activity.id,
+        entityType: activity.entity_type,
+        entityId: activity.entity_id,
+        action: activity.action,
+        details: details || activity.details || '',
+        userId: activity.user_id,
+        user: userDisplayName,
+        createdAt: activity.created_at
+      };
+    });
 
     res.json({
+      success: true,
       activities: formattedActivities,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
-        total,
-        pages: Math.ceil(total / limit)
+        total: count || 0,
+        pages: Math.ceil((count || 0) / limit)
       }
     });
-
   } catch (error) {
-    console.error('Error fetching activities:', error);
-    res.status(500).json({ message: 'Error fetching activities' });
+    console.error('Activities error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch activities'
+    });
   }
 });
 
-// Get activity statistics
-router.get('/stats', authenticateToken, async (req, res) => {
+/**
+ * GET /api/activities/stats
+ * Get activity statistics (admin only)
+ */
+router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-
     const { days = 30 } = req.query;
 
-    // Get activity counts by type for the last N days
-    const activityStats = await query(`
-      SELECT 
-        entityType,
-        action,
-        COUNT(*) as count
-      FROM activities
-      WHERE createdAt >= datetime('now', '-${days} days')
-      GROUP BY entityType, action
-      ORDER BY count DESC
-    `);
+    // Calculate date range
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - parseInt(days));
 
-    // Get daily activity counts
-    const dailyStats = await query(`
-      SELECT 
-        DATE(createdAt) as date,
-        COUNT(*) as count
-      FROM activities
-      WHERE createdAt >= datetime('now', '-${days} days')
-      GROUP BY DATE(createdAt)
-      ORDER BY date DESC
-    `);
+    // Get activity counts by type
+    const { data: activities, error } = await supabase
+      .from('activities')
+      .select('entity_type, action, created_at')
+      .gte('created_at', startDate.toISOString())
+      .lte('created_at', endDate.toISOString());
 
-    // Get top users by activity
-    const topUsers = await query(`
-      SELECT 
-        u.firstName,
-        u.lastName,
-        u.email,
-        COUNT(a.id) as activityCount
-      FROM activities a
-      LEFT JOIN users u ON a.userId = u.id
-      WHERE a.createdAt >= datetime('now', '-${days} days')
-        AND a.userId IS NOT NULL
-      GROUP BY a.userId
-      ORDER BY activityCount DESC
-      LIMIT 10
-    `);
+    if (error) {
+      console.error('Activity stats error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to fetch activity statistics'
+      });
+    }
+
+    // Calculate stats
+    const stats = {
+      total: activities.length,
+      byEntityType: {},
+      byAction: {},
+      recent: activities.slice(0, 10).map(a => ({
+        entityType: a.entity_type,
+        action: a.action,
+        createdAt: a.created_at
+      }))
+    };
+
+    activities.forEach(activity => {
+      // Count by entity type
+      stats.byEntityType[activity.entity_type] = (stats.byEntityType[activity.entity_type] || 0) + 1;
+      
+      // Count by action
+      stats.byAction[activity.action] = (stats.byAction[activity.action] || 0) + 1;
+    });
 
     res.json({
-      activityStats,
-      dailyStats,
-      topUsers,
-      period: `${days} days`
+      success: true,
+      ...stats
     });
-
   } catch (error) {
-    console.error('Error fetching activity stats:', error);
-    res.status(500).json({ message: 'Error fetching activity statistics' });
+    console.error('Activity stats error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch activity statistics'
+    });
   }
 });
 
-// Export activities to CSV
-router.get('/export/csv', authenticateToken, async (req, res) => {
+/**
+ * GET /api/activities/export/csv
+ * Export activities to CSV (admin only)
+ */
+router.get('/export/csv', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
-      return res.status(403).json({ message: 'Access denied' });
+    const { days = 30, entityType, action } = req.query;
+
+    // Calculate date range
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - parseInt(days));
+
+    let query = supabase
+      .from('activities')
+      .select('*')
+      .gte('created_at', startDate.toISOString())
+      .lte('created_at', endDate.toISOString())
+      .order('created_at', { ascending: false });
+
+    if (entityType) {
+      query = query.eq('entity_type', entityType);
+    }
+    if (action) {
+      query = query.eq('action', action);
     }
 
-    const { days = 30 } = req.query;
+    const { data: activities, error } = await query;
 
-    const activities = await query(`
-      SELECT 
-        a.id,
-        a.action,
-        a.entityType,
-        a.entityId,
-        a.details,
-        a.ipAddress,
-        a.createdAt,
-        u.firstName,
-        u.lastName,
-        u.email
-      FROM activities a
-      LEFT JOIN users u ON a.userId = u.id
-      WHERE a.createdAt >= datetime('now', '-${days} days')
-      ORDER BY a.createdAt DESC
-    `);
+    if (error) {
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to export activities'
+      });
+    }
 
-    // Convert to CSV format
-    const csvHeader = 'ID,Action,Entity Type,Entity ID,Details,IP Address,User,Created\n';
+    // Generate CSV
+    const csvHeader = 'Entity Type,Entity ID,Action,Details,User ID,Created At\n';
     const csvRows = activities.map(activity => {
-      const user = activity.firstName && activity.lastName 
-        ? `${activity.firstName} ${activity.lastName}`
-        : activity.email || 'System';
-      
-      return `${activity.id},"${activity.action}","${activity.entityType}","${activity.entityId || ''}","${activity.details || ''}","${activity.ipAddress || ''}","${user}","${activity.createdAt}"`;
+      return [
+        activity.entity_type || '',
+        activity.entity_id || '',
+        activity.action || '',
+        (activity.details || '').replace(/,/g, ';'), // Replace commas in details
+        activity.user_id || '',
+        new Date(activity.created_at).toISOString()
+      ].join(',');
     }).join('\n');
 
-    const csvContent = csvHeader + csvRows;
-
-    // Log CSV export activity
-    await logActivity(req.user.id, 'activities_exported_csv', 'activity', null, 'Admin exported activities to CSV', req, {
-      exportDays: days,
-      exportCount: activities.length,
-      filename: `activities-export-${days}days.csv`
-    });
+    const csv = csvHeader + csvRows;
 
     res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename="activities-export-${days}days.csv"`);
-    res.send(csvContent);
-
+    res.setHeader('Content-Disposition', `attachment; filename=activities-export-${days}days.csv`);
+    res.send(csv);
   } catch (error) {
-    console.error('Error exporting activities:', error);
-    res.status(500).json({ message: 'Error exporting activities' });
+    console.error('Export activities error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to export activities'
+    });
   }
 });
 
-module.exports = { router, logActivity };
+module.exports = router;
+

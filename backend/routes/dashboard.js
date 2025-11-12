@@ -1,285 +1,122 @@
 const express = require('express');
+const { supabase } = require('../config/supabase');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
-const { query } = require('../config/database');
+
 const router = express.Router();
 
-// Get dashboard statistics
+/**
+ * GET /api/dashboard/stats
+ * Get dashboard statistics
+ */
 router.get('/stats', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    // Get current month and last month dates
+    // Get current date and date from 30 days ago
     const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-    const lastMonth = currentMonth === 1 ? 12 : currentMonth - 1;
-    const lastMonthYear = currentMonth === 1 ? currentYear - 1 : currentYear;
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgoISO = thirtyDaysAgo.toISOString();
 
-    // Total users count
-    const totalUsersResult = await query('SELECT COUNT(*) as count FROM users WHERE isActive = 1');
-    const totalUsers = totalUsersResult[0].count;
+    // Run all queries in parallel for better performance
+    const [
+      totalProductsRes,
+      productsLastMonthRes,
+      totalUsersRes,
+      usersLastMonthRes,
+      totalRequestsRes,
+      requestsLastMonthRes
+    ] = await Promise.allSettled([
+      // Products - total count
+      supabase
+        .from('products')
+        .select('*', { count: 'exact', head: true }),
+      // Products - last month count
+      supabase
+        .from('products')
+        .select('*', { count: 'exact', head: true })
+        .gte('created_at', thirtyDaysAgoISO),
+      // Users - total count (customers only)
+      supabase
+        .from('users')
+        .select('*', { count: 'exact', head: true })
+        .eq('role', 'customer'),
+      // Users - last month count (customers only)
+      supabase
+        .from('users')
+        .select('*', { count: 'exact', head: true })
+        .eq('role', 'customer')
+        .gte('created_at', thirtyDaysAgoISO),
+      // Requests - total pending count
+      supabase
+        .from('requests')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending'),
+      // Requests - last month pending count
+      supabase
+        .from('requests')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending')
+        .gte('created_at', thirtyDaysAgoISO)
+    ]);
 
-    // Users this month
-    const usersThisMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM users 
-      WHERE isActive = 1 
-      AND strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(currentMonth).padStart(2, '0'), String(currentYear)]);
-    const usersThisMonth = usersThisMonthResult[0].count;
+    // Extract counts with error handling
+    const totalProducts = (totalProductsRes.status === 'fulfilled' && !totalProductsRes.value.error) 
+      ? (totalProductsRes.value.count || 0) 
+      : 0;
+    
+    const productsLastMonth = (productsLastMonthRes.status === 'fulfilled' && !productsLastMonthRes.value.error) 
+      ? (productsLastMonthRes.value.count || 0) 
+      : 0;
 
-    // Users last month
-    const usersLastMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM users 
-      WHERE isActive = 1 
-      AND strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(lastMonth).padStart(2, '0'), String(lastMonthYear)]);
-    const usersLastMonth = usersLastMonthResult[0].count;
+    const totalUsers = (totalUsersRes.status === 'fulfilled' && !totalUsersRes.value.error) 
+      ? (totalUsersRes.value.count || 0) 
+      : 0;
+    
+    const usersLastMonth = (usersLastMonthRes.status === 'fulfilled' && !usersLastMonthRes.value.error) 
+      ? (usersLastMonthRes.value.count || 0) 
+      : 0;
 
-    // Calculate user growth percentage
-    const userGrowthPercent = usersLastMonth > 0 ? 
-      Math.round(((usersThisMonth - usersLastMonth) / usersLastMonth) * 100) : 0;
+    const totalRequests = (totalRequestsRes.status === 'fulfilled' && !totalRequestsRes.value.error) 
+      ? (totalRequestsRes.value.count || 0) 
+      : 0;
+    
+    const requestsLastMonth = (requestsLastMonthRes.status === 'fulfilled' && !requestsLastMonthRes.value.error) 
+      ? (requestsLastMonthRes.value.count || 0) 
+      : 0;
 
-    // Total products count
-    const totalProductsResult = await query('SELECT COUNT(*) as count FROM products WHERE isActive = 1');
-    const totalProducts = totalProductsResult[0].count;
+    // Calculate growth percentages
+    const productsGrowth = totalProducts > 0 
+      ? Math.round(((totalProducts - productsLastMonth) / totalProducts) * 100)
+      : 0;
 
-    // Products this month
-    const productsThisMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM products 
-      WHERE isActive = 1 
-      AND strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(currentMonth).padStart(2, '0'), String(currentYear)]);
-    const productsThisMonth = productsThisMonthResult[0].count;
+    const usersGrowth = totalUsers > 0
+      ? Math.round(((totalUsers - usersLastMonth) / totalUsers) * 100)
+      : 0;
 
-    // Products last month
-    const productsLastMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM products 
-      WHERE isActive = 1 
-      AND strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(lastMonth).padStart(2, '0'), String(lastMonthYear)]);
-    const productsLastMonth = productsLastMonthResult[0].count;
-
-    // Calculate product growth percentage
-    const productGrowthPercent = productsLastMonth > 0 ? 
-      Math.round(((productsThisMonth - productsLastMonth) / productsLastMonth) * 100) : 0;
-
-    // Total requests count
-    const totalRequestsResult = await query('SELECT COUNT(*) as count FROM requests');
-    const totalRequests = totalRequestsResult[0].count;
-
-    // Requests this month
-    const requestsThisMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM requests 
-      WHERE strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(currentMonth).padStart(2, '0'), String(currentYear)]);
-    const requestsThisMonth = requestsThisMonthResult[0].count;
-
-    // Requests last month
-    const requestsLastMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM requests 
-      WHERE strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(lastMonth).padStart(2, '0'), String(lastMonthYear)]);
-    const requestsLastMonth = requestsLastMonthResult[0].count;
-
-    // Calculate request growth percentage
-    const requestGrowthPercent = requestsLastMonth > 0 ? 
-      Math.round(((requestsThisMonth - requestsLastMonth) / requestsLastMonth) * 100) : 0;
-
-    // Total revenue (sum of request amounts)
-    const totalRevenueResult = await query('SELECT SUM(totalAmount) as total FROM requests WHERE status = "approved"');
-    const totalRevenue = totalRevenueResult[0].total || 0;
-
-    // Revenue this month
-    const revenueThisMonthResult = await query(`
-      SELECT SUM(totalAmount) as total 
-      FROM requests 
-      WHERE status = "approved" 
-      AND strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(currentMonth).padStart(2, '0'), String(currentYear)]);
-    const revenueThisMonth = revenueThisMonthResult[0].total || 0;
-
-    // Revenue last month
-    const revenueLastMonthResult = await query(`
-      SELECT SUM(totalAmount) as total 
-      FROM requests 
-      WHERE status = "approved" 
-      AND strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(lastMonth).padStart(2, '0'), String(lastMonthYear)]);
-    const revenueLastMonth = revenueLastMonthResult[0].total || 0;
-
-    // Calculate revenue growth percentage
-    const revenueGrowthPercent = revenueLastMonth > 0 ? 
-      Math.round(((revenueThisMonth - revenueLastMonth) / revenueLastMonth) * 100) : 0;
-
-    // Total reviews count
-    const totalReviewsResult = await query('SELECT COUNT(*) as count FROM reviews');
-    const totalReviews = totalReviewsResult[0].count;
-
-    // Reviews this month
-    const reviewsThisMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM reviews 
-      WHERE strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(currentMonth).padStart(2, '0'), String(currentYear)]);
-    const reviewsThisMonth = reviewsThisMonthResult[0].count;
-
-    // Reviews last month
-    const reviewsLastMonthResult = await query(`
-      SELECT COUNT(*) as count 
-      FROM reviews 
-      WHERE strftime('%m', createdAt) = ? 
-      AND strftime('%Y', createdAt) = ?
-    `, [String(lastMonth).padStart(2, '0'), String(lastMonthYear)]);
-    const reviewsLastMonth = reviewsLastMonthResult[0].count;
-
-    // Calculate review growth percentage
-    const reviewGrowthPercent = reviewsLastMonth > 0 ? 
-      Math.round(((reviewsThisMonth - reviewsLastMonth) / reviewsLastMonth) * 100) : 0;
+    const requestsGrowth = totalRequests > 0
+      ? Math.round(((totalRequests - requestsLastMonth) / totalRequests) * 100)
+      : 0;
 
     res.json({
       success: true,
       data: {
-        users: {
-          total: totalUsers,
-          thisMonth: usersThisMonth,
-          lastMonth: usersLastMonth,
-          growthPercent: userGrowthPercent
-        },
         products: {
           total: totalProducts,
-          thisMonth: productsThisMonth,
-          lastMonth: productsLastMonth,
-          growthPercent: productGrowthPercent
+          growthPercent: productsGrowth
+        },
+        users: {
+          total: totalUsers,
+          growthPercent: usersGrowth
         },
         requests: {
           total: totalRequests,
-          thisMonth: requestsThisMonth,
-          lastMonth: requestsLastMonth,
-          growthPercent: requestGrowthPercent
-        },
-        revenue: {
-          total: totalRevenue,
-          thisMonth: revenueThisMonth,
-          lastMonth: revenueLastMonth,
-          growthPercent: revenueGrowthPercent
-        },
-        reviews: {
-          total: totalReviews,
-          thisMonth: reviewsThisMonth,
-          lastMonth: reviewsLastMonth,
-          growthPercent: reviewGrowthPercent
+          growthPercent: requestsGrowth
         }
       }
     });
-
   } catch (error) {
     console.error('Dashboard stats error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch dashboard statistics' 
-    });
-  }
-});
-
-// Get recent activities for dashboard
-router.get('/recent-activities', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const { limit = 5 } = req.query;
-
-    const activities = await query(`
-      SELECT 
-        a.*,
-        u.firstName,
-        u.lastName,
-        u.email
-      FROM activities a
-      LEFT JOIN users u ON a.userId = u.id
-      ORDER BY a.createdAt DESC
-      LIMIT ?
-    `, [parseInt(limit)]);
-
-    // Format activities for frontend
-    const formattedActivities = activities.map(activity => ({
-      id: activity.id,
-      action: activity.action,
-      entityType: activity.entityType,
-      entityId: activity.entityId,
-      details: activity.details,
-      ipAddress: activity.ipAddress,
-      userAgent: activity.userAgent,
-      createdAt: activity.createdAt,
-      user: activity.firstName && activity.lastName 
-        ? `${activity.firstName} ${activity.lastName}`
-        : activity.email || 'System'
-    }));
-
-    res.json({
-      success: true,
-      data: formattedActivities
-    });
-
-  } catch (error) {
-    console.error('Recent activities error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch recent activities' 
-    });
-  }
-});
-
-// Get featured products count for dashboard
-router.get('/featured-products-count', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const countResult = await query('SELECT COUNT(*) as count FROM brand_featured_products WHERE isActive = 1');
-    const featuredProductsCount = countResult[0].count;
-
-    res.json({
-      success: true,
-      data: {
-        count: featuredProductsCount
-      }
-    });
-
-  } catch (error) {
-    console.error('Featured products count error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch featured products count' 
-    });
-  }
-});
-
-// Get pending requests count for dashboard
-router.get('/pending-requests-count', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const countResult = await query('SELECT COUNT(*) as count FROM requests WHERE status = "pending"');
-    const pendingRequestsCount = countResult[0].count;
-
-    res.json({
-      success: true,
-      data: {
-        count: pendingRequestsCount
-      }
-    });
-
-  } catch (error) {
-    console.error('Pending requests count error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch pending requests count' 
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch dashboard statistics'
     });
   }
 });

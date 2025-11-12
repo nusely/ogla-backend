@@ -1,261 +1,177 @@
 const express = require('express');
-const { query: validatorQuery, body, validationResult } = require('express-validator');
-const { pool, query } = require('../config/database');
-const { authenticateToken, requireAdmin, optionalAuth } = require('../middleware/auth');
-const { single } = require('../middleware/upload');
+const { supabase } = require('../config/supabase');
+const { optionalAuth, authenticateToken, requireAdmin } = require('../middleware/auth');
+const { v4: uuidv4 } = require('uuid');
 
 const router = express.Router();
 
-// Helper function to generate slug from name
-function generateSlug(name) {
+// Helper function to generate slug
+const generateSlug = (name) => {
   return name
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
-    .replace(/\s+/g, '-') // Replace spaces with hyphens
-    .replace(/-+/g, '-') // Replace multiple hyphens with single
-    .trim('-'); // Remove leading/trailing hyphens
-}
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+};
 
-// Get all categories
+/**
+ * GET /api/categories
+ * Get all categories
+ */
 router.get('/', optionalAuth, async (req, res) => {
   try {
-    const categories = await query(
-      'SELECT * FROM categories WHERE isActive = 1 ORDER BY name ASC'
-    );
+    const { data: categories, error } = await supabase
+      .from('categories')
+      .select('*')
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+
+    if (error) {
+      console.error('Categories fetch error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to fetch categories'
+      });
+    }
+
+    // Format categories for frontend
+    const formattedCategories = categories.map(category => ({
+      _id: category.id,
+      id: category.id,
+      name: category.name,
+      slug: category.slug,
+      description: category.description,
+      parentId: category.parent_id,
+      isActive: category.is_active,
+      createdAt: category.created_at
+    }));
 
     res.json({
       success: true,
-      data: {
-        categories: categories
-      }
+      data: formattedCategories
     });
-
   } catch (error) {
-    console.error('Get categories error:', error);
+    console.error('Categories error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get categories'
+      message: 'Failed to fetch categories'
     });
   }
 });
 
-// Get a single category by slug
+/**
+ * GET /api/categories/:slug
+ * Get single category by slug
+ */
 router.get('/:slug', optionalAuth, async (req, res) => {
   try {
     const { slug } = req.params;
 
-    const categories = await query(
-      'SELECT * FROM categories WHERE slug = ? AND isActive = 1',
-      [slug]
-    );
+    const { data: category, error } = await supabase
+      .from('categories')
+      .select('*')
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .single();
 
-    if (categories.length === 0) {
+    if (error || !category) {
       return res.status(404).json({
         success: false,
         message: 'Category not found'
       });
     }
 
+    // Format category
+    const formattedCategory = {
+      _id: category.id,
+      id: category.id,
+      name: category.name,
+      slug: category.slug,
+      description: category.description,
+      parentId: category.parent_id,
+      isActive: category.is_active,
+      createdAt: category.created_at
+    };
+
     res.json({
       success: true,
-      data: categories[0]
+      data: formattedCategory
     });
-
   } catch (error) {
-    console.error('Get category error:', error);
+    console.error('Category detail error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get category'
+      message: 'Failed to fetch category'
     });
   }
 });
 
-// Get products by category
-router.get('/:slug/products', optionalAuth, [
-  validatorQuery('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
-  validatorQuery('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
-  validatorQuery('featured').optional().isBoolean().withMessage('Featured must be a boolean')
-], async (req, res) => {
+/**
+ * POST /api/categories
+ * Create new category (admin only)
+ */
+router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    const { name, description, parentId, isActive } = req.body;
+
+    if (!name) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array()
+        message: 'Category name is required'
       });
     }
 
-    const { slug } = req.params;
-    const { page = 1, limit = 12, featured } = req.query;
-    const offset = (page - 1) * limit;
+    const slug = generateSlug(name);
 
-    // Get category first
-    const categories = await query(
-      'SELECT * FROM categories WHERE slug = ? AND isActive = 1',
-      [slug]
-    );
+    // Check if slug already exists
+    const { data: existingCategory } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('slug', slug)
+      .single();
 
-    if (categories.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Category not found'
-      });
-    }
-
-    const category = categories[0];
-
-    // Build where conditions
-    const whereConditions = ['p.categoryId = ?', 'p.isActive = 1'];
-    const params = [category.id];
-
-    if (featured !== undefined) {
-      whereConditions.push('p.isFeatured = ?');
-      params.push(featured === 'true');
-    }
-
-    const whereClause = whereConditions.join(' AND ');
-
-    // Get total count
-    const countResult = await query(
-      `SELECT COUNT(*) as total FROM products p WHERE ${whereClause}`,
-      params
-    );
-
-    const total = countResult[0].total;
-
-    // Get products
-    const products = await query(
-      `SELECT p.*, b.name as brandName, b.slug as brandSlug, c.name as categoryName, c.slug as categorySlug
-       FROM products p
-       LEFT JOIN brands b ON p.brandId = b.id
-       LEFT JOIN categories c ON p.categoryId = c.id
-       WHERE ${whereClause}
-       ORDER BY p.isFeatured DESC, p.createdAt DESC
-       LIMIT ? OFFSET ?`,
-      [...params, parseInt(limit), offset]
-    );
-
-    // Parse JSON fields
-    const processedProducts = products.map(product => {
-      if (product.images) {
-        try {
-          product.images = JSON.parse(product.images);
-        } catch (e) {
-          product.images = [];
-        }
-      }
-      if (product.specifications) {
-        try {
-          product.specifications = JSON.parse(product.specifications);
-        } catch (e) {
-          product.specifications = {};
-        }
-      }
-      if (product.pricing) {
-        try {
-          product.pricing = JSON.parse(product.pricing);
-        } catch (e) {
-          product.pricing = {};
-        }
-      }
-      if (product.variants) {
-        try {
-          product.variants = JSON.parse(product.variants);
-        } catch (e) {
-          product.variants = [];
-        }
-      }
-      return product;
-    });
-
-    res.json({
-      success: true,
-      data: {
-        category,
-        products: processedProducts,
-        pagination: {
-          page: parseInt(page),
-          limit: parseInt(limit),
-          total,
-          pages: Math.ceil(total / limit)
-        }
-      }
-    });
-
-  } catch (error) {
-    console.error('Get category products error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get category products'
-    });
-  }
-});
-
-// Admin: Create new category
-router.post('/', authenticateToken, requireAdmin, single('image'), [
-  body('name').trim().isLength({ min: 2, max: 100 }).withMessage('Category name must be 2-100 characters'),
-  body('description').optional().trim()
-], async (req, res) => {
-  try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (existingCategory) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array()
+        message: 'Category with this name already exists'
       });
     }
 
-    const { name, description, isActive } = req.body;
-    
-    // Generate slug from name
-    let slug = generateSlug(name);
-    
-    // Ensure slug is unique by adding a number if needed
-    let counter = 1;
-    let originalSlug = slug;
-    while (true) {
-      const existingCategories = await query(
-        'SELECT id FROM categories WHERE slug = ?',
-        [slug]
-      );
-      
-      if (existingCategories.length === 0) {
-        break;
-      }
-      
-      slug = `${originalSlug}-${counter}`;
-      counter++;
-    }
-    
-    // Handle image file upload
-    let image_url = null;
-    if (req.file) {
-      image_url = `/uploads/images/${req.file.filename}`;
-    }
+    const categoryData = {
+      id: uuidv4(),
+      name,
+      slug,
+      description: description || null,
+      parent_id: parentId || null,
+      is_active: isActive !== false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
 
-    // Insert new category
-    const result = await query(
-      'INSERT INTO categories (name, slug, description, image, isActive) VALUES (?, ?, ?, ?, ?)',
-      [name, slug, description || null, image_url, isActive !== false]
-    );
+    const { data: category, error } = await supabase
+      .from('categories')
+      .insert(categoryData)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Category creation error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to create category'
+      });
+    }
 
     res.status(201).json({
       success: true,
       message: 'Category created successfully',
       data: {
-        id: result.insertId,
-        name,
-        slug,
-        description,
-        image: image_url,
-        isActive: isActive !== false
+        id: category.id,
+        name: category.name,
+        slug: category.slug
       }
     });
-
   } catch (error) {
     console.error('Create category error:', error);
     res.status(500).json({
@@ -265,85 +181,84 @@ router.post('/', authenticateToken, requireAdmin, single('image'), [
   }
 });
 
-// Admin: Update category
-router.put('/:id', authenticateToken, requireAdmin, single('image'), [
-  body('name').optional().trim().isLength({ min: 2, max: 100 }),
-  body('description').optional().trim(),
-  body('isActive').optional().isBoolean()
-], async (req, res) => {
+/**
+ * PUT /api/categories/:id
+ * Update category (admin only)
+ */
+router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
     const { id } = req.params;
-    const updateFields = [];
-    const updateValues = [];
+    const { name, description, parentId, isActive } = req.body;
 
-    // Handle name change - regenerate slug
-    if (req.body.name) {
-      let newSlug = generateSlug(req.body.name);
-      
-      // Ensure slug is unique by adding a number if needed
-      let counter = 1;
-      let originalSlug = newSlug;
-      while (true) {
-        const existingCategories = await query(
-          'SELECT id FROM categories WHERE slug = ? AND id != ?',
-          [newSlug, id]
-        );
-        
-        if (existingCategories.length === 0) {
-          break;
-        }
-        
-        newSlug = `${originalSlug}-${counter}`;
-        counter++;
-      }
-      
-      updateFields.push('name = ?', 'slug = ?');
-      updateValues.push(req.body.name, newSlug);
-    }
+    // Get existing category
+    const { data: existingCategory, error: fetchError } = await supabase
+      .from('categories')
+      .select('*')
+      .eq('id', id)
+      .single();
 
-    // Handle image file upload
-    if (req.file) {
-      updateFields.push('image = ?');
-      updateValues.push(`/uploads/images/${req.file.filename}`);
-    }
-
-    // Build dynamic update query for other fields
-    Object.keys(req.body).forEach(key => {
-      if (['description', 'isActive'].includes(key)) {
-        updateFields.push(`${key} = ?`);
-        updateValues.push(req.body[key]);
-      }
-    });
-
-    if (updateFields.length === 0) {
-      return res.status(400).json({
+    if (fetchError || !existingCategory) {
+      return res.status(404).json({
         success: false,
-        message: 'No valid fields to update'
+        message: 'Category not found'
       });
     }
 
-    updateValues.push(id);
+    // Generate new slug if name changed
+    let slug = existingCategory.slug;
+    if (name && name !== existingCategory.name) {
+      slug = generateSlug(name);
+      
+      // Check if new slug already exists
+      const { data: slugExists } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('slug', slug)
+        .neq('id', id)
+        .single();
 
-    await query(
-      `UPDATE categories SET ${updateFields.join(', ')} WHERE id = ?`,
-      updateValues
-    );
+      if (slugExists) {
+        return res.status(400).json({
+          success: false,
+          message: 'Category with this name already exists'
+        });
+      }
+    }
+
+    const updateData = {
+      updated_at: new Date().toISOString()
+    };
+
+    if (name) updateData.name = name;
+    if (slug !== existingCategory.slug) updateData.slug = slug;
+    if (description !== undefined) updateData.description = description;
+    if (parentId !== undefined) updateData.parent_id = parentId;
+    if (isActive !== undefined) updateData.is_active = isActive;
+
+    const { data: category, error } = await supabase
+      .from('categories')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Category update error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to update category'
+      });
+    }
 
     res.json({
       success: true,
-      message: 'Category updated successfully'
+      message: 'Category updated successfully',
+      data: {
+        id: category.id,
+        name: category.name,
+        slug: category.slug
+      }
     });
-
   } catch (error) {
     console.error('Update category error:', error);
     res.status(500).json({
@@ -353,63 +268,63 @@ router.put('/:id', authenticateToken, requireAdmin, single('image'), [
   }
 });
 
-// Admin: Delete category (soft delete)
+/**
+ * DELETE /api/categories/:id
+ * Soft delete category (admin only)
+ */
 router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
-    // First, check if this category has any products
-    const productsInCategory = await query(
-      'SELECT COUNT(*) as count FROM products WHERE categoryId = ? AND isActive = 1',
-      [id]
-    );
+    // Check if category exists
+    const { data: category, error: fetchError } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('id', id)
+      .single();
 
-    const productCount = productsInCategory[0].count;
-
-    if (productCount > 0) {
-      // Get the default category ID
-      const defaultCategory = await query(
-        'SELECT id FROM categories WHERE slug = "ogla-category" OR name = "Ogla Category"'
-      );
-
-      if (defaultCategory.length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Cannot delete category: Default category not found. Please run setup-default-category.js first.'
-        });
-      }
-
-      const defaultCategoryId = defaultCategory[0].id;
-
-      // Migrate all products in this category to the default category
-      await query(
-        'UPDATE products SET categoryId = ? WHERE categoryId = ?',
-        [defaultCategoryId, id]
-      );
-
-      // Now soft delete the category
-      await query(
-        'UPDATE categories SET isActive = 0 WHERE id = ?',
-        [id]
-      );
-
-      res.json({
-        success: true,
-        message: `Category deleted successfully. ${productCount} products migrated to default category.`
-      });
-    } else {
-      // No products in this category, safe to delete
-      await query(
-        'UPDATE categories SET isActive = 0 WHERE id = ?',
-        [id]
-      );
-
-      res.json({
-        success: true,
-        message: 'Category deleted successfully (no products were affected).'
+    if (fetchError || !category) {
+      return res.status(404).json({
+        success: false,
+        message: 'Category not found'
       });
     }
 
+    // Check if category has products
+    const { data: products } = await supabase
+      .from('products')
+      .select('id')
+      .eq('category_id', id)
+      .limit(1);
+
+    if (products && products.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot delete category with existing products'
+      });
+    }
+
+    // Soft delete by setting is_active to false
+    const { error } = await supabase
+      .from('categories')
+      .update({
+        is_active: false,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id);
+
+    if (error) {
+      console.error('Category deletion error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to delete category'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Category deleted successfully'
+    });
   } catch (error) {
     console.error('Delete category error:', error);
     res.status(500).json({
@@ -420,3 +335,4 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 module.exports = router;
+

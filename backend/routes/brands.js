@@ -1,313 +1,235 @@
 const express = require('express');
-const { query: validatorQuery, body, validationResult } = require('express-validator');
-const { pool, query } = require('../config/database');
-const { authenticateToken, requireAdmin, optionalAuth } = require('../middleware/auth');
-const { uploadBrandLogo } = require('../config/cloudinary');
+const { supabase } = require('../config/supabase');
+const { optionalAuth, authenticateToken, requireAdmin } = require('../middleware/auth');
+const { v4: uuidv4 } = require('uuid');
 
 const router = express.Router();
 
-// Helper function to generate slug from name
-function generateSlug(name) {
+// Helper function to generate slug
+const generateSlug = (name) => {
   return name
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
-    .replace(/\s+/g, '-') // Replace spaces with hyphens
-    .replace(/-+/g, '-') // Replace multiple hyphens with single
-    .trim('-'); // Remove leading/trailing hyphens
-}
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+};
 
-// Get all brands (public - only active)
+/**
+ * GET /api/brands
+ * Get all brands
+ */
 router.get('/', optionalAuth, async (req, res) => {
   try {
-    const brands = await query(
-      'SELECT * FROM brands WHERE isActive = 1 ORDER BY name ASC'
-    );
+    const { data: brands, error } = await supabase
+      .from('brands')
+      .select('*')
+      .eq('is_active', true)
+      .order('created_at', { ascending: true });
 
-    // Format brands for frontend compatibility
+    if (error) {
+      console.error('Brands fetch error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to fetch brands'
+      });
+    }
+
+    // Format brands for frontend
     const formattedBrands = brands.map(brand => ({
-      ...brand,
-      _id: brand.id, // Frontend expects _id
-      logo: brand.logo_url, // Frontend expects logo
-      website: brand.website_url, // Frontend expects website
-      brandColors: brand.brandColors ? JSON.parse(brand.brandColors) : {}
+      _id: brand.id,
+      id: brand.id,
+      name: brand.name,
+      slug: brand.slug,
+      description: brand.description,
+      logo: brand.logo,
+      bannerImage: brand.banner_image,
+      brandColors: brand.brand_colors,
+      designStyle: brand.design_style,
+      isActive: brand.is_active,
+      createdAt: brand.created_at
     }));
 
     res.json({
       success: true,
-      data: {
-        brands: formattedBrands
-      }
+      data: formattedBrands
     });
-
   } catch (error) {
-    console.error('❌ Get brands error:', error);
+    console.error('Brands error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get brands'
+      message: 'Failed to fetch brands'
     });
   }
 });
 
-// Admin: Get all brands (including inactive)
-router.get('/admin/all', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    // Prevent caching for admin endpoints
-    res.set({
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0'
-    });
-
-    const brands = await query(
-      'SELECT * FROM brands ORDER BY name ASC'
-    );
-
-    // Format brands for frontend compatibility
-    const formattedBrands = brands.map(brand => ({
-      ...brand,
-      _id: brand.id, // Frontend expects _id
-      logo: brand.logo_url, // Frontend expects logo
-      website: brand.website_url, // Frontend expects website
-      brandColors: brand.brandColors ? JSON.parse(brand.brandColors) : {}
-    }));
-
-    res.json({
-      success: true,
-      data: {
-        brands: formattedBrands
-      },
-      timestamp: new Date().toISOString() // Add timestamp to prevent caching
-    });
-
-  } catch (error) {
-    console.error('❌ Admin get brands error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get brands'
-    });
-  }
-});
-
-// Get products by brand (MUST come before /:slug route)
-router.get('/:slug/products', optionalAuth, [
-  validatorQuery('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
-  validatorQuery('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
-  validatorQuery('featured').optional().isBoolean().withMessage('Featured must be a boolean')
-], async (req, res) => {
-  try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
-    const { slug } = req.params;
-    const { page = 1, limit = 12, featured } = req.query;
-    const offset = (page - 1) * limit;
-
-    // Get brand first
-    const brands = await query(
-      'SELECT * FROM brands WHERE slug = ? AND isActive = 1',
-      [slug]
-    );
-
-    if (brands.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Brand not found'
-      });
-    }
-
-    const brand = brands[0];
-
-    // Build where conditions
-    const whereConditions = ['p.brandId = ?', 'p.isActive = 1'];
-    const params = [brand.id];
-
-    if (featured !== undefined) {
-      whereConditions.push('p.isFeatured = ?');
-      params.push(featured === 'true');
-    }
-
-    const whereClause = whereConditions.join(' AND ');
-
-    // Get total count
-    const countResult = await query(
-      `SELECT COUNT(*) as total FROM products p WHERE ${whereClause}`,
-      params
-    );
-
-    const total = countResult[0].total;
-
-    // Get products
-    const products = await query(
-      `SELECT p.*, b.name as brandName, b.slug as brandSlug, c.name as categoryName, c.slug as categorySlug
-       FROM products p
-       LEFT JOIN brands b ON p.brandId = b.id
-       LEFT JOIN categories c ON p.categoryId = c.id
-       WHERE ${whereClause}
-       ORDER BY p.isFeatured DESC, p.createdAt DESC
-       LIMIT ? OFFSET ?`,
-      [...params, parseInt(limit), offset]
-    );
-
-    // Parse JSON fields
-    const processedProducts = products.map(product => {
-      const parsedPricing = product.pricing ? JSON.parse(product.pricing) : {};
-      
-      return {
-        ...product,
-        images: product.images ? JSON.parse(product.images) : [],
-        specifications: product.specifications ? JSON.parse(product.specifications) : {},
-        pricing: parsedPricing,
-        price: parsedPricing.base || 0, // Add simple price field for frontend compatibility
-        variants: product.variants ? JSON.parse(product.variants) : []
-      };
-    });
-
-    // Format brand for frontend compatibility
-    const formattedBrand = {
-      ...brand,
-      _id: brand.id, // Frontend expects _id
-      logo: brand.logo_url, // Frontend expects logo
-      website: brand.website_url, // Frontend expects website
-      brandColors: brand.brandColors ? JSON.parse(brand.brandColors) : {}
-    };
-
-    res.json({
-      success: true,
-      data: {
-        brand: formattedBrand,
-        products: processedProducts,
-        pagination: {
-          page: parseInt(page),
-          limit: parseInt(limit),
-          total,
-          pages: Math.ceil(total / limit)
-        }
-      }
-    });
-
-  } catch (error) {
-    console.error('Get brand products error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get brand products'
-    });
-  }
-});
-
-// Get a single brand by slug (MUST come after /:slug/products route)
+/**
+ * GET /api/brands/:slug
+ * Get single brand by slug
+ */
 router.get('/:slug', optionalAuth, async (req, res) => {
   try {
     const { slug } = req.params;
 
-    const brands = await query(
-      'SELECT * FROM brands WHERE slug = ? AND isActive = 1',
-      [slug]
-    );
+    const { data: brand, error } = await supabase
+      .from('brands')
+      .select('*')
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .single();
 
-    if (brands.length === 0) {
+    if (error || !brand) {
       return res.status(404).json({
         success: false,
         message: 'Brand not found'
       });
     }
 
-    const brand = brands[0];
-    
-    // Format brand for frontend compatibility
+    // Format brand
     const formattedBrand = {
-      ...brand,
-      _id: brand.id, // Frontend expects _id
-      logo: brand.logo_url, // Frontend expects logo
-      website: brand.website_url, // Frontend expects website
-      brandColors: brand.brandColors ? JSON.parse(brand.brandColors) : {}
+      _id: brand.id,
+      id: brand.id,
+      name: brand.name,
+      slug: brand.slug,
+      description: brand.description,
+      logo: brand.logo,
+      bannerImage: brand.banner_image,
+      brandColors: brand.brand_colors,
+      designStyle: brand.design_style,
+      isActive: brand.is_active,
+      createdAt: brand.created_at
     };
 
     res.json({
       success: true,
       data: formattedBrand
     });
-
   } catch (error) {
-    console.error('Get brand error:', error);
+    console.error('Brand detail error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get brand'
+      message: 'Failed to fetch brand'
     });
   }
 });
 
-// Admin: Create new brand
-router.post('/', authenticateToken, requireAdmin, uploadBrandLogo.single('logo'), [
-  body('name').trim().isLength({ min: 2, max: 100 }).withMessage('Brand name must be 2-100 characters'),
-  body('description').optional().trim(),
-  body('website_url').notEmpty().withMessage('Website URL is required').isURL().withMessage('Website must be a valid URL')
-], async (req, res) => {
+/**
+ * GET /api/brands/admin/all
+ * Get all brands including inactive (admin only)
+ */
+router.get('/admin/all', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
+    const { data: brands, error } = await supabase
+      .from('brands')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      console.error('Admin brands fetch error:', error);
+      return res.status(500).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array()
+        message: 'Failed to fetch brands'
       });
     }
 
-    const { name, description, website_url, brandColors, isActive } = req.body;
-    
-    // Generate slug from name
-    let slug = generateSlug(name);
-    
-    // Ensure slug is unique by adding a number if needed
-    let counter = 1;
-    let originalSlug = slug;
-    while (true) {
-      const existingBrands = await query(
-        'SELECT id FROM brands WHERE slug = ?',
-        [slug]
-      );
-      
-      if (existingBrands.length === 0) {
-        break;
+    // Format brands for frontend
+    const formattedBrands = brands.map(brand => ({
+      _id: brand.id,
+      id: brand.id,
+      name: brand.name,
+      slug: brand.slug,
+      description: brand.description,
+      logo: brand.logo,
+      bannerImage: brand.banner_image,
+      brandColors: brand.brand_colors,
+      designStyle: brand.design_style,
+      isActive: brand.is_active,
+      createdAt: brand.created_at
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        brands: formattedBrands
       }
-      
-      slug = `${originalSlug}-${counter}`;
-      counter++;
-    }
-    
-    // Handle logo file upload
-    let logo_url = null;
-    if (req.file) {
-      logo_url = req.file.path; // Cloudinary URL
+    });
+  } catch (error) {
+    console.error('Admin brands error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch brands'
+    });
+  }
+});
+
+/**
+ * POST /api/brands
+ * Create new brand (admin only)
+ */
+router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { name, description, logo, bannerImage, brandColors, designStyle, isActive } = req.body;
+
+    if (!name) {
+      return res.status(400).json({
+        success: false,
+        message: 'Brand name is required'
+      });
     }
 
-    // Insert new brand
-    const result = await query(
-      'INSERT INTO brands (name, slug, description, logo_url, website_url, isActive) VALUES (?, ?, ?, ?, ?, ?)',
-      [name, slug, description || null, logo_url, website_url || null, isActive !== false]
-    );
+    const slug = generateSlug(name);
+
+    // Check if slug already exists
+    const { data: existingBrand } = await supabase
+      .from('brands')
+      .select('id')
+      .eq('slug', slug)
+      .single();
+
+    if (existingBrand) {
+      return res.status(400).json({
+        success: false,
+        message: 'Brand with this name already exists'
+      });
+    }
+
+    const brandData = {
+      id: uuidv4(),
+      name,
+      slug,
+      description: description || null,
+      logo: logo || null,
+      banner_image: bannerImage || null,
+      brand_colors: brandColors ? JSON.stringify(brandColors) : null,
+      design_style: designStyle || null,
+      is_active: isActive !== false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+
+    const { data: brand, error } = await supabase
+      .from('brands')
+      .insert(brandData)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Brand creation error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to create brand'
+      });
+    }
 
     res.status(201).json({
       success: true,
       message: 'Brand created successfully',
       data: {
-        id: result.insertId,
-        name,
-        slug,
-        description,
-        logo: logo_url,
-        website: website_url,
-        isActive: isActive !== false
+        id: brand.id,
+        name: brand.name,
+        slug: brand.slug
       }
     });
-
   } catch (error) {
     console.error('Create brand error:', error);
     res.status(500).json({
@@ -317,90 +239,87 @@ router.post('/', authenticateToken, requireAdmin, uploadBrandLogo.single('logo')
   }
 });
 
-// Admin: Update brand
-router.put('/:id', authenticateToken, requireAdmin, uploadBrandLogo.single('logo'), [
-  body('name').optional().trim().isLength({ min: 2, max: 100 }),
-  body('description').optional().trim(),
-  body('website_url').notEmpty().withMessage('Website URL is required').isURL().withMessage('Website must be a valid URL'),
-  body('isActive').optional().isBoolean()
-], async (req, res) => {
+/**
+ * PUT /api/brands/:id
+ * Update brand (admin only)
+ */
+router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
     const { id } = req.params;
-    const updateFields = [];
-    const updateValues = [];
+    const { name, description, logo, bannerImage, brandColors, designStyle, isActive } = req.body;
 
-    // Handle name change - regenerate slug
-    if (req.body.name) {
-      let newSlug = generateSlug(req.body.name);
-      
-      // Ensure slug is unique by adding a number if needed
-      let counter = 1;
-      let originalSlug = newSlug;
-      while (true) {
-        const existingBrands = await query(
-          'SELECT id FROM brands WHERE slug = ? AND id != ?',
-          [newSlug, id]
-        );
-        
-        if (existingBrands.length === 0) {
-          break;
-        }
-        
-        newSlug = `${originalSlug}-${counter}`;
-        counter++;
-      }
-      
-      updateFields.push('name = ?', 'slug = ?');
-      updateValues.push(req.body.name, newSlug);
-    }
+    // Get existing brand
+    const { data: existingBrand, error: fetchError } = await supabase
+      .from('brands')
+      .select('*')
+      .eq('id', id)
+      .single();
 
-    // Handle logo file upload
-    if (req.file) {
-      updateFields.push('logo_url = ?');
-      updateValues.push(req.file.path); // Cloudinary URL
-    }
-
-    // Build dynamic update query for other fields
-    Object.keys(req.body).forEach(key => {
-      if (['description', 'website_url', 'isActive'].includes(key)) {
-        if (key === 'website_url') {
-          updateFields.push('website_url = ?');
-        } else {
-          updateFields.push(`${key} = ?`);
-        }
-        updateValues.push(req.body[key]);
-      }
-    });
-
-    if (updateFields.length === 0) {
-      return res.status(400).json({
+    if (fetchError || !existingBrand) {
+      return res.status(404).json({
         success: false,
-        message: 'No valid fields to update'
+        message: 'Brand not found'
       });
     }
 
-    updateValues.push(id);
+    // Generate new slug if name changed
+    let slug = existingBrand.slug;
+    if (name && name !== existingBrand.name) {
+      slug = generateSlug(name);
+      
+      // Check if new slug already exists
+      const { data: slugExists } = await supabase
+        .from('brands')
+        .select('id')
+        .eq('slug', slug)
+        .neq('id', id)
+        .single();
 
-    await query(
-      `UPDATE brands SET ${updateFields.join(', ')} WHERE id = ?`,
-      updateValues
-    );
+      if (slugExists) {
+        return res.status(400).json({
+          success: false,
+          message: 'Brand with this name already exists'
+        });
+      }
+    }
+
+    const updateData = {
+      updated_at: new Date().toISOString()
+    };
+
+    if (name) updateData.name = name;
+    if (slug !== existingBrand.slug) updateData.slug = slug;
+    if (description !== undefined) updateData.description = description;
+    if (logo !== undefined) updateData.logo = logo;
+    if (bannerImage !== undefined) updateData.banner_image = bannerImage;
+    if (brandColors !== undefined) updateData.brand_colors = typeof brandColors === 'string' ? brandColors : JSON.stringify(brandColors);
+    if (designStyle !== undefined) updateData.design_style = designStyle;
+    if (isActive !== undefined) updateData.is_active = isActive;
+
+    const { data: brand, error } = await supabase
+      .from('brands')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Brand update error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to update brand'
+      });
+    }
 
     res.json({
       success: true,
-      message: 'Brand updated successfully'
+      message: 'Brand updated successfully',
+      data: {
+        id: brand.id,
+        name: brand.name,
+        slug: brand.slug
+      }
     });
-
   } catch (error) {
     console.error('Update brand error:', error);
     res.status(500).json({
@@ -410,70 +329,62 @@ router.put('/:id', authenticateToken, requireAdmin, uploadBrandLogo.single('logo
   }
 });
 
-// Admin: Delete brand (hard delete)
+/**
+ * DELETE /api/brands/:id
+ * Delete brand (admin only)
+ */
 router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    console.log('🗑️ Delete request for brand ID:', id);
 
     // Check if brand exists
-    const brands = await query('SELECT * FROM brands WHERE id = ?', [id]);
-    console.log('🗑️ Found brands:', brands.length);
-    
-    if (brands.length === 0) {
-      console.log('❌ Brand not found with ID:', id);
+    const { data: brand, error: fetchError } = await supabase
+      .from('brands')
+      .select('id')
+      .eq('id', id)
+      .single();
+
+    if (fetchError || !brand) {
       return res.status(404).json({
         success: false,
         message: 'Brand not found'
       });
     }
 
-    console.log('✅ Brand found:', brands[0].name);
+    // Check if brand has products
+    const { data: products } = await supabase
+      .from('products')
+      .select('id')
+      .eq('brand_id', id)
+      .limit(1);
 
-    // Check if brand has associated products
-    const products = await query('SELECT COUNT(*) as count FROM products WHERE brandId = ?', [id]);
-    console.log('🗑️ Associated products:', products[0].count);
-    
-    if (products[0].count > 0) {
-      console.log('❌ Cannot delete - has products');
+    if (products && products.length > 0) {
       return res.status(400).json({
         success: false,
-        message: `Cannot delete brand. It has ${products[0].count} associated product(s). Please remove or reassign the products first.`
+        message: 'Cannot delete brand with existing products'
       });
     }
 
-    // Check if brand has associated categories (if categories table exists)
-    try {
-      const categories = await query('SELECT COUNT(*) as count FROM categories WHERE brandId = ?', [id]);
-      console.log('🗑️ Associated categories:', categories[0].count);
-      
-      if (categories[0].count > 0) {
-        console.log('❌ Cannot delete - has categories');
-        return res.status(400).json({
-          success: false,
-          message: `Cannot delete brand. It has ${categories[0].count} associated categor(ies). Please remove or reassign the categories first.`
-        });
-      }
-    } catch (error) {
-      console.log('🗑️ Categories table not found or no brandId column, skipping category check');
+    // Delete brand
+    const { error } = await supabase
+      .from('brands')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      console.error('Brand deletion error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to delete brand'
+      });
     }
-
-    // Delete the brand
-    console.log('🗑️ Proceeding with deletion...');
-    const deleteResult = await query('DELETE FROM brands WHERE id = ?', [id]);
-    console.log('🗑️ Delete result:', deleteResult);
-
-    // Verify deletion
-    const verifyBrand = await query('SELECT * FROM brands WHERE id = ?', [id]);
-    console.log('🗑️ Verification - brands remaining:', verifyBrand.length);
 
     res.json({
       success: true,
       message: 'Brand deleted successfully'
     });
-
   } catch (error) {
-    console.error('❌ Delete brand error:', error);
+    console.error('Delete brand error:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete brand'
@@ -482,3 +393,4 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 module.exports = router;
+

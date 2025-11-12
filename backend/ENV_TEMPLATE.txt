@@ -1,0 +1,34 @@
+# Backend Environment Variables Template
+
+Copy this file to `.env` and fill in your values:
+
+```
+# Server Configuration
+PORT=5000
+NODE_ENV=development
+
+# Supabase Configuration
+SUPABASE_URL=https://msruzamdqraoxmgtoufi.supabase.co
+SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1zcnV6YW1kcXJhb3htZ3RvdWZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI3MTgzMDMsImV4cCI6MjA3ODI5NDMwM30.n2SNomfTXDzW0fPRbxp6p97MlpyoXUJxEL9K0r2TM3U
+SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1zcnV6YW1kcXJhb3htZ3RvdWZpIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2MjcxODMwMywiZXhwIjoyMDc4Mjk0MzAzfQ.37PPQBP_qU-Qo7Ex8QbmqSsapqtNDDz7NqDoY18RmVY
+
+# JWT Configuration
+JWT_SECRET=H+XG6vgEHpD1s9C9e/KcJA2WtH7E/UHQo+/dY1a+2/v/bNb8vWvF+ggd438ckW+Obdwa3yT4UzcFQC1IW5r2Jg==
+JWT_EXPIRES_IN=7d
+
+# Email Configuration (for password reset, verification, etc.)
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USER=your-email@gmail.com
+EMAIL_PASS=your-app-password
+EMAIL_FROM=noreply@oglasheabutter.com
+
+# Frontend URL (for CORS and email links)
+FRONTEND_URL=http://localhost:3000
+
+# Cloudinary (if using for image uploads)
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+```
+
